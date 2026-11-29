@@ -1,6 +1,7 @@
 /* Состояние видео */
 const VWd=540,VHt=960;
 const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],media:[],place:[],sfx:[]};
+let assetLoadPromise=Promise.resolve();
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -76,7 +77,8 @@ $('segs').addEventListener('change',e=>{
   if(e.target.tagName!=='TEXTAREA')return;
   const i=+e.target.closest('.seg').dataset.i,sg=S.segs[i];
   sg.people=segmentPeople(sg.people,sg.text);
-  loadPeople();
+  sg.brands=segmentBrands(sg.brands,sg.text);
+  assetLoadPromise=Promise.allSettled([assetLoadPromise,loadPeople(),loadLogos()]);
 });
 $('segs').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const i=+b.closest('.seg').dataset.i,sg=S.segs[i];
@@ -236,7 +238,42 @@ function drawAnimCard(c,T){
 
 /* ── Логотипы компаний и свои медиа ── */
 const ENTERS=['pop','slide-up','slide-left','slide-right','zoom','flip','blur'],LOGO_ENTER=['pop','slide-up','zoom','slide-left','flip','slide-right','blur'];
-const brandKey=b=>(b.domain||b.name||'').toLowerCase();
+const BRAND_CATALOG=[
+  {name:'ВКонтакте',domain:'vk.com',aliases:['вконтакте','в контакте','vk','vk.com'],pattern:/(?:вконтакт|в контакте)|(?<![\p{L}\p{N}])vk(?:\.com)?(?![\p{L}\p{N}])/iu},
+  {name:'Telegram',domain:'telegram.org',aliases:['telegram','телеграм','телеграмм','telegram.org'],pattern:/(?:telegram|телеграмм?)/iu},
+  {name:'YouTube',domain:'youtube.com',aliases:['youtube','ютуб','youtube.com'],pattern:/(?:youtube|ютуб)/iu},
+  {name:'Instagram',domain:'instagram.com',aliases:['instagram','инстаграм','instagram.com'],pattern:/(?:instagram|инстаграм)/iu},
+  {name:'TikTok',domain:'tiktok.com',aliases:['tiktok','тикток','tiktok.com'],pattern:/(?:tiktok|тикток)/iu},
+  {name:'Facebook',domain:'facebook.com',aliases:['facebook','фейсбук','facebook.com'],pattern:/(?:facebook|фейсбук)/iu},
+  {name:'WhatsApp',domain:'whatsapp.com',aliases:['whatsapp','ватсап','whatsapp.com'],pattern:/(?:whatsapp|ватсап|вотсап)/iu},
+  {name:'Google',domain:'google.com',aliases:['google','гугл','google.com'],pattern:/(?:google|гугл)/iu},
+  {name:'Apple',domain:'apple.com',aliases:['apple','эпл','apple.com'],pattern:/(?:apple|эпл)/iu},
+  {name:'Microsoft',domain:'microsoft.com',aliases:['microsoft','майкрософт','microsoft.com'],pattern:/(?:microsoft|майкрософт)/iu},
+  {name:'OpenAI',domain:'openai.com',aliases:['openai','open ai','опенаи','openai.com'],pattern:/(?:open\s?ai|опенаи)/iu},
+  {name:'ChatGPT',domain:'chatgpt.com',aliases:['chatgpt','чатгпт','chatgpt.com'],pattern:/(?:chat\s?gpt|чатгпт)/iu},
+  {name:'Spotify',domain:'spotify.com',aliases:['spotify','спотифай','spotify.com'],pattern:/(?:spotify|спотифай)/iu},
+  {name:'Netflix',domain:'netflix.com',aliases:['netflix','нетфликс','netflix.com'],pattern:/(?:netflix|нетфликс)/iu},
+  {name:'Discord',domain:'discord.com',aliases:['discord','дискорд','discord.com'],pattern:/(?:discord|дискорд)/iu},
+  {name:'Twitch',domain:'twitch.tv',aliases:['twitch','твич','twitch.tv'],pattern:/(?:twitch|твич)/iu},
+  {name:'Amazon',domain:'amazon.com',aliases:['amazon','амазон','amazon.com'],pattern:/(?:amazon|амазон)/iu},
+  {name:'Яндекс',domain:'yandex.ru',aliases:['яндекс','yandex','yandex.ru'],pattern:/(?:яндекс|yandex)/iu},
+  {name:'Сбер',domain:'sber.ru',aliases:['сбер','сбербанк','sber','sber.ru'],pattern:/(?:сбербанк|\bсбер\b|sber)/iu},
+  {name:'Tesla',domain:'tesla.com',aliases:['tesla','тесла','tesla.com'],pattern:/(?:tesla|тесла)/iu},
+  {name:'SpaceX',domain:'spacex.com',aliases:['spacex','спейс икс','spacex.com'],pattern:/(?:spacex|спейс\s?икс)/iu}
+];
+const compactBrandText=value=>String(value||'').toLocaleLowerCase().replace(/ё/g,'е').replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'').trim();
+function normalizeBrand(raw){
+  const name=typeof raw==='string'?raw:String(raw&& (raw.name||raw.brand||raw.company)||'').trim();
+  const domain=typeof raw==='object'&&raw?String(raw.domain||raw.website||'').trim():'';
+  const values=[compactBrandText(name),compactBrandText(domain)];
+  const known=BRAND_CATALOG.find(item=>item.aliases.some(alias=>values.some(value=>value===compactBrandText(alias)||(compactBrandText(alias).length>4&&value.includes(compactBrandText(alias))))));
+  if(known)return {name:known.name,domain:known.domain};
+  return name?{name,domain:domain.replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'')} : null;
+}
+const brandKey=b=>{
+  const normalized=normalizeBrand(b);
+  return compactBrandText(normalized&&(normalized.domain||normalized.name)||'');
+};
 const personKey=name=>String(name||'').trim().toLocaleLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const safeMediaUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&['commons.wikimedia.org','creativecommons.org','www.creativecommons.org'].includes(u.hostname)?u.href:''}catch(e){return ''}};
@@ -300,6 +337,20 @@ function segmentPeople(raw,text){
   }).filter(Boolean);
   return [...new Map([...supplied,...detectPeople(text)].map(name=>[personKey(name),String(name).trim()])).values()].slice(0,4);
 }
+function detectBrands(text){
+  const value=String(text||'');
+  return BRAND_CATALOG.filter(item=>item.pattern.test(value)).map(item=>({name:item.name,domain:item.domain}));
+}
+function segmentBrands(raw,text){
+  const supplied=(Array.isArray(raw)?raw:raw?[raw]:[]).map(normalizeBrand).filter(Boolean);
+  const detected=detectBrands(text);
+  const unique=new Map();
+  [...supplied,...detected].forEach(brand=>{
+    const key=brandKey(brand);
+    if(key&&!unique.has(key))unique.set(key,brand);
+  });
+  return [...unique.values()].slice(0,5);
+}
 function updateChips(){
   document.querySelectorAll('#segs .seg').forEach(r=>{
     const sg=S.segs[+r.dataset.i],box=r.querySelector('.brands');if(!sg||!box)return;
@@ -309,24 +360,132 @@ function updateChips(){
     }).join('');
     const people=(sg.people||[]).map((name,pi)=>{
       const p=S.people[personKey(name)],status=!p||p.state==='loading'?'ищу фото…':p.state==='ok'?'фото найдено':'фото не найдено';
-      const hint=p&&p.state==='ok'?[p.artist,p.license,p.source,p.licenseUrl].filter(Boolean).join(' · '):(p&&p.err||'');
-      const fileUrl=safeMediaUrl(p&&p.source),licenseUrl=safeMediaUrl(p&&p.licenseUrl);
-      const links=(fileUrl?'<a class="person-source" href="'+escapeHtml(fileUrl)+'" target="_blank" rel="noopener noreferrer">файл</a>':'')+
-        (licenseUrl?'<a class="person-source" href="'+escapeHtml(licenseUrl)+'" target="_blank" rel="noopener noreferrer">лицензия</a>':'');
-      return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+links+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
+      const hint=p&&p.state==='fail'?(p.err||'Не удалось найти фотографию'):'';
+      return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
     }).join('');
     box.innerHTML=(sg.ad?'<span class="bchip ad-chip">реклама</span>':'')+
       (sg.icon&&!sg.ad?'<span class="bchip">иконка: '+escapeHtml(sg.icon)+'<button data-a="ri" aria-label="Убрать иконку">✕</button></span>':'')+brands+people;
   });
 }
+const CURATED_BRAND_FILES={
+  'vk.com':['VK Full Logo (2021-present).svg','VK Compact Logo (2021-present).svg']
+};
+async function curatedBrandImage(brand){
+  const files=CURATED_BRAND_FILES[brandKey(brand)]||[];
+  for(const file of files){
+    try{
+      const photo=await commonsFileByTitle(file);
+      if(!photo||!photo.thumb)continue;
+      const img=await loadCorsImage(photo.thumb);
+      return {img,source:photo.source,license:photo.license,licenseUrl:photo.licenseUrl,artist:photo.artist};
+    }catch(error){console.warn('Curated brand logo failed:',file,error)}
+  }
+  return null;
+}
+function commonsBrandScore(page,brand){
+  const meta=page.imageinfo&&page.imageinfo[0]&&page.imageinfo[0].extmetadata||{};
+  const description=cleanMeta(meta.ImageDescription&&meta.ImageDescription.value)+' '+cleanMeta(meta.ObjectName&&meta.ObjectName.value);
+  const title=String(page.title||'').replace(/^File:/,'');
+  const combined=wikiWords(title+' '+description);
+  const tokens=[brand.name,brand.domain];
+  const known=BRAND_CATALOG.find(item=>item.domain===brand.domain);
+  if(known)tokens.push(...known.aliases);
+  const match=tokens.map(value=>wikiWords(value)).flat().filter(word=>word.length>1&&combined.includes(word)).length;
+  if(!match)return 0;
+  const logo=/logo|logotype|brand|иконк|логотип/i.test(title+' '+description);
+  const photo=/portrait|photograph|photo of|screenshot|скриншот/i.test(title+' '+description);
+  return match*5+(logo?8:0)-(photo?12:0);
+}
+async function searchCommonsBrand(brand){
+  const known=BRAND_CATALOG.find(item=>item.domain===brand.domain);
+  const aliases=known?known.aliases:[brand.name,brand.domain];
+  const terms=[brand.name+' logo',brand.domain+' logo',...aliases.slice(0,2).map(value=>value+' logo')];
+  for(const term of [...new Set(terms)]){
+    try{
+      const query=new URLSearchParams({
+        action:'query',generator:'search',gsrsearch:term,
+        gsrnamespace:'6',gsrlimit:'12',prop:'imageinfo',iiprop:'url|extmetadata',
+        iiurlwidth:'720',format:'json',origin:'*'
+      });
+      const data=await fetchJsonRetry('https://commons.wikimedia.org/w/api.php?'+query.toString(),{},2);
+      const pages=Object.values(data.query&&data.query.pages||{});
+      pages.sort((a,b)=>commonsBrandScore(b,brand)-commonsBrandScore(a,brand));
+      for(const page of pages){
+        if(commonsBrandScore(page,brand)<8)continue;
+        const photo=normalizeCommonsImage(page.imageinfo&&page.imageinfo[0]);
+        if(!photo||!photo.thumb)continue;
+        try{
+          const img=await loadCorsImage(photo.thumb);
+          return {img,source:photo.source,license:photo.license,licenseUrl:photo.licenseUrl,artist:photo.artist};
+        }catch(error){console.warn('Commons logo image failed:',page.title,error)}
+      }
+    }catch(error){console.warn('Commons brand search failed:',term,error)}
+  }
+  return null;
+}
+async function workerBrandImage(brand){
+  let lastError=null;
+  for(let attempt=0;attempt<3;attempt++){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
+    try{
+      const data=await api('/logo',{name:brand.name,domain:brand.domain},{signal:controller.signal});
+      if(!data||typeof data.b64!=='string'||!data.b64.trim())throw new Error('Воркер не вернул изображение логотипа');
+      const mime=String(data.mime||'image/png');
+      if(!/^image\/[a-z0-9.+-]+$/i.test(mime))throw new Error('Воркер вернул неподдерживаемый тип изображения');
+      const img=new Image();img.src='data:'+mime+';base64,'+data.b64;await img.decode();
+      return {img,source:'worker:'+brand.domain,license:'',licenseUrl:'',artist:''};
+    }catch(error){
+      lastError=error;
+      if(attempt<2)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+    }finally{clearTimeout(timer)}
+  }
+  throw lastError||new Error('Не удалось получить логотип от воркера');
+}
+async function resolveBrandLogo(brand){
+  if(brand.domain==='vk.com'){
+    const curated=await curatedBrandImage(brand);
+    if(curated)return curated;
+  }
+  let workerError=null;
+  try{return await workerBrandImage(brand)}catch(error){workerError=error}
+  const commons=await searchCommonsBrand(brand);
+  if(commons)return commons;
+  if(workerError)throw workerError;
+  throw new Error('Не найдено подходящее изображение логотипа');
+}
 async function loadLogos(){
-  const todo=[];S.segs.forEach(sg=>(sg.ad&&S.ad&&S.ad.img?[]:(sg.brands||[])).forEach(b=>{const k=brandKey(b);if(k&&!S.logos[k]){S.logos[k]={state:'loading'};todo.push([k,b])}}));
-  updateChips();let i=0;
-  const work=async()=>{while(i<todo.length){const [k,b]=todo[i++];
-    try{const d=await api('/logo',{name:b.name,domain:b.domain});const img=new Image();img.src='data:'+d.mime+';base64,'+d.b64;await img.decode();S.logos[k]={state:'ok',img}}
-    catch(e){S.logos[k]={state:'fail',err:e.message}}
-    updateChips();compute()}};
-  await Promise.all([work(),work()])}
+  const todo=[],unique=new Map();
+  S.segs.forEach(sg=>{
+    sg.brands=segmentBrands(sg.brands,sg.text);
+    if(sg.ad&&S.ad&&S.ad.img)return;
+    (sg.brands||[]).forEach(raw=>{
+      const brand=normalizeBrand(raw),key=brandKey(brand);
+      if(key&&!unique.has(key))unique.set(key,brand);
+    });
+  });
+  unique.forEach((brand,key)=>{
+    const existing=S.logos[key];
+    if(!existing||existing.state==='fail'){
+      delete S.logos[key];
+      S.logos[key]={state:'loading',name:brand.name};
+      todo.push([key,brand]);
+    }
+  });
+  updateChips();let next=0;
+  const work=async()=>{
+    while(next<todo.length){
+      const [key,brand]=todo[next++];
+      try{
+        const result=await resolveBrandLogo(brand);
+        S.logos[key]={state:'ok',name:brand.name,...result};
+      }catch(error){
+        S.logos[key]={state:'fail',name:brand.name,err:error&&error.message||'Ошибка поиска логотипа'};
+      }
+      updateChips();compute();
+    }
+  };
+  await Promise.all([work(),work()]);
+}
 
 /* Поиск публичных персон: Wikipedia подтверждает биографическую статью,
    Wikimedia Commons возвращает изображение и метаданные открытой лицензии. */
@@ -380,14 +539,15 @@ function personSearchTerms(name){
 async function fetchJsonRetry(url,options={},attempts=3){
   let lastError;
   for(let attempt=0;attempt<attempts;attempt++){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     try{
-      const response=await fetch(url,options);
+      const response=await fetch(url,{...options,signal:controller.signal});
       if(!response.ok)throw new Error('HTTP '+response.status);
       return await response.json();
     }catch(error){
       lastError=error;
-      if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
-    }
+      if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+    }finally{clearTimeout(timer)}
   }
   throw lastError||new Error('Не удалось получить ответ от источника');
 }
@@ -441,9 +601,8 @@ function normalizeCommonsImage(info){
 async function commonsFileByTitle(fileTitle){
   if(!fileTitle)return null;
   const query=new URLSearchParams({action:'query',titles:'File:'+fileTitle,prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'720',format:'json',origin:'*'});
-  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
-  if(!response.ok)throw new Error('Wikimedia Commons HTTP '+response.status);
-  const data=await response.json(),page=Object.values(data.query&&data.query.pages||{})[0],info=page&&page.imageinfo&&page.imageinfo[0];
+  const data=await fetchJsonRetry('https://commons.wikimedia.org/w/api.php?'+query.toString(),{},2);
+  const page=Object.values(data.query&&data.query.pages||{})[0],info=page&&page.imageinfo&&page.imageinfo[0];
   return normalizeCommonsImage(info);
 }
 function commonsMatchScore(page,articleTitle,aliases=[]){
@@ -499,11 +658,13 @@ async function englishWikiTitle(article){
   }catch(error){return ''}
 }
 const CURATED_PERSON_FILES={
-  'павел дуров':['Pavel Durov sitting portrait (cropped).jpg','Pavel Durov sitting portrait.jpg','Pavel Durov (2012).jpg']
+  'павел дуров':['Pavel Durov sitting portrait (cropped).jpg','Pavel Durov sitting portrait.jpg','Pavel Durov (2012).jpg'],
+  'pavel durov':['Pavel Durov sitting portrait (cropped).jpg','Pavel Durov sitting portrait.jpg','Pavel Durov (2012).jpg']
 };
 async function curatedPersonImage(name){
   const key=personKey(canonicalRussianName(name));
-  const files=CURATED_PERSON_FILES[key]||[];
+  const isPavelDurov=/(?:^|\s)(?:павел|павла|pavel)(?:\s|$)/i.test(key)&&/(?:^|\s)(?:дуров\w*|durov)(?:\s|$)/i.test(key);
+  const files=CURATED_PERSON_FILES[key]||(isPavelDurov?CURATED_PERSON_FILES['павел дуров']:[]);
   for(const file of files){
     try{
       const photo=await commonsFileByTitle(file);
@@ -533,10 +694,15 @@ async function fetchPersonImage(article,requestedName=''){
 }
 function loadCorsImage(url){
   return new Promise((resolve,reject)=>{
-    const image=new Image();
+    const image=new Image();let settled=false;
+    const finish=error=>{
+      if(settled)return;settled=true;clearTimeout(timer);
+      error?reject(error):resolve(image);
+    };
+    const timer=setTimeout(()=>{image.src='';finish(new Error('Истёк тайм-аут загрузки изображения'))},10000);
     image.crossOrigin='anonymous';
-    image.onload=()=>resolve(image);
-    image.onerror=()=>reject(new Error('Браузер не смог загрузить портрет из Wikimedia Commons'));
+    image.onload=()=>finish();
+    image.onerror=()=>finish(new Error('Браузер не смог загрузить изображение из Wikimedia Commons'));
     image.src=url;
   });
 }
@@ -663,18 +829,9 @@ function drawPeopleVisual(g,w,h,v,P){
     g.save();rr(g,x,y,cardW,cardH,r);g.clip();
     const scale=Math.max(cardW/iw,cardH/ih),dw=iw*scale,dh=ih*scale;
     g.drawImage(img,cx-dw/2,-cardH/2+(cardH-dh)/2,dw,dh);
-    const fade=g.createLinearGradient(0,cardH*.12,0,cardH*.5);
-    fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.42,'rgba(0,0,0,.5)');fade.addColorStop(1,'rgba(0,0,0,.94)');
-    g.fillStyle=fade;g.fillRect(x,y+cardH*.1,cardW,cardH*.9);g.restore();
+    g.restore();
     rr(g,x,y,cardW,cardH,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.36)';g.stroke();
-    g.textAlign='center';g.textBaseline='middle';
-    let nameSize=Math.min(23,cardW*.095);g.font='800 '+nameSize+'px "Montserrat",sans-serif';
-    while(g.measureText(person.name).width>cardW*.88&&nameSize>12){nameSize-=1;g.font='800 '+nameSize+'px "Montserrat",sans-serif'}
-    g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=8;g.fillText(person.name,cx,y+cardH*.76,cardW*.9);g.shadowBlur=0;
-    const credit=(person.artist==='Автор не указан'?'Wikimedia Commons':person.artist+' · Wikimedia Commons')+' · '+person.license;
-    let creditSize=Math.min(9,cardW*.038);g.font='600 '+creditSize+'px "Montserrat",sans-serif';
-    while(g.measureText(credit).width>cardW*.9&&creditSize>6){creditSize-=.5;g.font='600 '+creditSize+'px "Montserrat",sans-serif'}
-    g.fillStyle='rgba(255,255,255,.82)';g.fillText(credit,cx,y+cardH*.9,cardW*.92);g.restore();
+    g.restore();
   });
   g.restore();
 }
@@ -899,9 +1056,9 @@ function selectBg(i){S.bg=i;curBg=-1;
 BACKGROUNDS.forEach((b,i)=>{const c=document.createElement('div');c.className='chip';c.textContent=b.name;c.onclick=()=>selectBg(i);$('chips').appendChild(c)});
 
 /* Gemini через Worker */
-async function api(path,body){
-  let r;try{r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
-  catch(e){throw new Error('Воркер недоступен (сеть или CORS). Проверь, что worker.js задеплоен по этому адресу.')}
+async function api(path,body,options={}){
+  let r;try{r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:options.signal})}
+  catch(e){throw new Error(e&&e.name==='AbortError'?'Воркер не ответил вовремя.': 'Воркер недоступен (сеть или CORS). Проверь, что worker.js задеплоен по этому адресу.')}
   let d;try{d=await r.json()}catch(e){throw new Error('Воркер вернул не JSON (код '+r.status+'). Нужен код из worker.js.')}
   if(!r.ok||d.error)throw new Error(d.error||('Ошибка '+r.status));return d}
 
@@ -977,12 +1134,12 @@ $('gen').onclick=async()=>{
     const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&S.people[key].state==='fail')delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
-    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
+    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
     pos=0;renderSegs();
     if(window.ClipzyIdeas){try{await window.ClipzyIdeas.startProject(prompt)}catch(storageError){console.warn('Сценарий создан, но не сохранён в папку «Идеи»:',storageError)}}
-    $('result').scrollIntoView({behavior:'smooth'});loadLogos();loadPeople();placeMedia();
+    $('result').scrollIntoView({behavior:'smooth'});assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);placeMedia();
     if(CFG.fx!=='0'){const none=!S.segs.some(s=>s.ui||s.fx||s.icon);
       if(CFG.vis==='local'||d.visualsError||none){applyVisuals(localVisuals(S.segs));updateChips();compute();
         setVisNote(CFG.vis==='local'?'Визуальные элементы подобраны по тексту, без запроса к нейросети.':'Нейросеть не успела подобрать визуальные элементы ('+(/429|квот/i.test(d.visualsError||'')?'лимит ключа Gemini':'ошибка запроса')+'), поэтому я подобрал их по тексту. Кнопка «Подобрать нейросетью» повторит попытку.')}
@@ -1050,10 +1207,17 @@ $('tts').onclick=async()=>{
   b.disabled=false;b.textContent='Озвучить весь сценарий';setTimeout(()=>{bar.style.display='none';bar.firstChild.style.width='0'},600);compute()};
 
 /* Запасной экспорт: запись холста и звука в реальном времени (может подтормаживать) */
-function exportRealtime(){
+async function waitForVisualAssets(){
+  const pending=assetLoadPromise;
+  if(pending)await pending;
+  compute();
+}
+async function exportRealtime(){
   showErr('');if(!total){showErr('Сначала создай сценарий.');return}
   if(!S.segs.some(s=>s.buf)&&!confirm('Озвучки нет, видео будет без звука. Продолжить?'))return;
   if(!window.MediaRecorder){showErr('Этот браузер не умеет записывать видео. Открой Clipzy в Chrome или Safari.');return}
+  $('expNote').textContent='Загружаю фотографии и логотипы для видео…';
+  await waitForVisualAssets();
   const want=$('fmt').value;
   const cand={mp4:['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'],webm:['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']};
   let mime=cand[want].find(m=>MediaRecorder.isTypeSupported(m));
@@ -1091,6 +1255,8 @@ $('exp').onclick=async()=>{
   if(!hasVoice&&!confirm('Озвучки нет, голоса в видео не будет. Продолжить?'))return;
   const btn=$('exp'),bar=$('expBar').firstChild,note=$('expNote');
   btn.disabled=true;btn.textContent='Подготовка…';
+  note.textContent='Загружаю фотографии и логотипы перед экспортом…';
+  await waitForVisualAssets();
   const mb=await loadMB();
   if(!mb||!window.VideoEncoder||!window.AudioEncoder||!window.OfflineAudioContext){
     btn.disabled=false;btn.textContent='Скачать видео';
