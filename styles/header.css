@@ -1,0 +1,4 @@
+/* Общие стили шапки Clipzy */
+header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.logo{font-size:26px;font-weight:800;letter-spacing:1px;color:var(--pri);text-shadow:0 0 18px color-mix(in srgb,var(--pri) 50%,transparent)}
+h2{font-size:14px;font-weight:600;color:var(--mut);letter-spacing:2px;text-transform:uppercase}

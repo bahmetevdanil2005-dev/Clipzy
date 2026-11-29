@@ -1,0 +1,54 @@
+<section class="screen" id="create"><div class="wrap">
+  <div class="page-header-mount" data-page-header="Создать"></div>
+  <div id="err"></div>
+  <textarea id="prompt" rows="3" placeholder="О чём видео? Например: почему большинство людей зря платят за подписки"></textarea>
+  <label class="chk"><input type="checkbox" id="adOn"> Реклама в видео</label>
+  <div id="adBox" hidden>
+    <label class="field">Кого рекламируем (название)<input type="text" id="adName" placeholder="Например: DinoVPN"></label>
+    <label class="field">Логотип<input type="file" id="adLogo" accept="image/*" style="color:var(--mut)"></label>
+    <label class="field">Идея рекламы<textarea id="adIdea" rows="3" placeholder="Что рекламируем и что важно сказать: чем полезно, кому, что предлагаете"></textarea></label>
+    <label class="field">Ссылка или тег в соцсети<input type="text" id="adLink" placeholder="t.me/name, @name или сайт"></label>
+  </div>
+  <button class="btn full" id="gen">Создать сценарий</button>
+
+  <div id="result" hidden>
+    <h4>Предпросмотр</h4>
+    <h3 id="vtitle" style="text-align:center"></h3>
+    <div class="player">
+      <canvas id="vc" width="540" height="960"></canvas>
+      <div class="ctl"><button class="btn sm" id="pp">▶</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0"><span id="tm" style="font-size:12px;color:var(--mut);min-width:68px;text-align:right">0:00</span></div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="two" style="gap:10px"><button class="btn ghost full" id="vbtn">Подобрать нейросетью</button><button class="btn ghost full" id="vbtn2">Подобрать по тексту</button></div>
+    <p class="note" id="vnote"></p>
+
+    <h4>Субтитры</h4>
+    <div id="segs"></div>
+    <button class="btn ghost" id="addSeg">+ Реплика</button>
+
+    <h4>Логотипы и свои медиа</h4>
+    <p class="note" style="margin:0 0 10px">Логотипы компаний из сценария находятся автоматически (отметки под репликами). Своё фото или видео добавь с описанием: нейросеть выберет реплику и оформление.</p>
+    <input type="file" id="mfile" accept="image/*,video/*" style="color:var(--mut);margin-bottom:8px;width:100%">
+    <textarea id="mdesc" rows="2" placeholder="Что на фото или видео и когда показать? Например: скриншот моего канала, когда говорю про рост подписчиков"></textarea>
+    <button class="btn ghost full" id="madd">Добавить медиа</button>
+    <p class="note" id="mstat"></p>
+    <div id="mlist" style="margin-top:10px"></div>
+
+    <h4>Озвучка (Gemini TTS)</h4>
+    <div class="two">
+      <label class="field">Голос<select id="voice"></select></label>
+      <label class="field"><span>Скорость озвучки: <b id="spv">1.00×</b></span><input type="range" id="sp" min="0.8" max="1.3" step="0.01" value="1"></label>
+    </div>
+    <label class="field"><span>Пауза между репликами: <b id="gpv">0.15 с</b></span><input type="range" id="gp" min="0" max="0.8" step="0.05" value="0.15"></label>
+    <button class="btn full" id="tts">Озвучить весь сценарий</button>
+    <div class="bar" id="ttsBar"><i></i></div>
+    <p class="note" id="ttsNote">Весь сценарий озвучивается одним запросом (так расходуется минимум квоты), затем нарезается на реплики по паузам. Длительность реплик берётся из реального аудио, поэтому субтитры идут ровно по голосу. Если поправил текст, реплика подсветится оранжевым, и сценарий нужно озвучить заново. Кнопки −/+ меняют темп реплики, ‹ › двигают границу между фразами.</p>
+
+    <h4>Скачать</h4>
+    <div class="two"><label class="field">Формат<select id="fmt"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label>
+    <label class="field">Качество<select id="qual"><option value="540">540p (быстрее)</option><option value="720" selected>720p</option><option value="1080">1080p (дольше)</option></select></label></div>
+    <button class="btn full" id="exp">Скачать видео</button>
+    <div class="bar" id="expBar"><i></i></div>
+    <p class="note" id="expNote">Видео собирается покадрово (ровно 30 к/с), поэтому не тормозит, а звук совпадает с картинкой. Это занимает 1–3 минуты.</p>
+  </div>
+</div></section>
