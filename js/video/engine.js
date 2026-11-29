@@ -557,7 +557,16 @@ $('vbtn').onclick=async()=>{const b=$('vbtn');b.disabled=true;b.textContent='П�
   catch(e){applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Нейросеть недоступна ('+(/429|квот/i.test(e.message)?'лимит ключа Gemini':'ошибка запроса')+'), поэтому визуальные элементы подобраны по тексту.')}
   b.disabled=false;b.textContent='Подобрать нейросетью'};
 $('vbtn2').onclick=()=>{applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Визуальные элементы подобраны по тексту, без запросов к нейросети.')};
-$('adOn').onchange=()=>{$('adBox').hidden=!$('adOn').checked};
+const adPanel=$('adBox');
+const syncAdPanel=()=>{
+  const open=$('adOn').checked;
+  adPanel.hidden=false;
+  adPanel.classList.toggle('is-open',open);
+  adPanel.inert=!open;
+  adPanel.setAttribute('aria-hidden',String(!open));
+};
+$('adOn').addEventListener('change',syncAdPanel);
+syncAdPanel();
 $('adLogo').onchange=async e=>{S.adImg=null;const f=e.target.files[0];if(!f)return;
   if(window.ClipzyIdeas)window.ClipzyIdeas.saveUpload(f,{description:'Логотип рекламы'}).catch(err=>console.warn('Не удалось сохранить логотип в «Идеи»:',err));
   const img=new Image();img.src=URL.createObjectURL(f);
