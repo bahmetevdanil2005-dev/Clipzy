@@ -680,7 +680,7 @@ function drawPeopleVisual(g,w,h,v,P){
 }
 function drawVisual(g,w,h,v,pos){
   const s0=S.segs[v.si],s1=S.segs[v.ei];if(!s0||!s1)return;
-  if(v.kind==='people'&&(pos<v.startAt||pos>v.endAt)){g.restore();return}
+  if(v.kind==='people'&&(pos<v.startAt||pos>v.endAt))return;
   const visualStart=v.kind==='people'?v.startAt:s0.start;
   const visualEnd=v.kind==='people'?v.endAt:s1.start+s1.dur;
   const age=Math.max(0,pos-visualStart),out=Math.max(0,Math.min(1,(visualEnd-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
