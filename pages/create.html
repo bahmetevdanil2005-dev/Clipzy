@@ -2,8 +2,12 @@
   <div class="page-header-mount" data-page-header="Создать"></div>
   <div id="err"></div>
   <textarea id="prompt" rows="3" placeholder="О чём видео? Например: почему большинство людей зря платят за подписки"></textarea>
-  <label class="chk"><input type="checkbox" id="adOn"> Реклама в видео</label>
-  <div id="adBox" hidden>
+  <label class="ad-toggle" for="adOn">
+    <span class="ad-toggle-copy">Реклама в видео</span>
+    <input type="checkbox" id="adOn" aria-label="Включить рекламу в видео">
+    <span class="ad-switch" aria-hidden="true"><span></span></span>
+  </label>
+  <div id="adBox" class="ad-panel" aria-hidden="true" inert>
     <label class="field">Кого рекламируем (название)<input type="text" id="adName" placeholder="Например: DinoVPN"></label>
     <label class="field">Логотип<input type="file" id="adLogo" accept="image/*" style="color:var(--mut)"></label>
     <label class="field">Идея рекламы<textarea id="adIdea" rows="3" placeholder="Что рекламируем и что важно сказать: чем полезно, кому, что предлагаете"></textarea></label>
