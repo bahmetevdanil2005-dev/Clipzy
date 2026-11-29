@@ -286,7 +286,7 @@ async function loadLogos(){
 
 /* Поиск публичных персон: Wikipedia подтверждает биографическую статью,
    Wikimedia Commons возвращает изображение и метаданные открытой лицензии. */
-const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|business magnate|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
+const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|business magnate|business executive|media personality|television personality|internet personality|socialite|public figure|record producer|comedian|dancer|youtuber|streamer|инфлюенсер|стример|ютубер|тиктокер|телеведущ|шоумен|комик|танцовщик|танцовщица|продюсер|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
 const cleanMeta=value=>{
   const box=document.createElement('div');box.innerHTML=String(value||'');
   return (box.textContent||box.innerText||'').replace(/\s+/g,' ').trim();
@@ -376,13 +376,32 @@ async function searchCommonsPortrait(article){
   }
   return null;
 }
+async function englishWikiTitle(article){
+  try{
+    const params=new URLSearchParams({action:'query',prop:'pageprops',titles:article.title,format:'json',origin:'*'});
+    const pageResponse=await fetch('https://'+article.lang+'.wikipedia.org/w/api.php?'+params.toString());
+    if(!pageResponse.ok)return '';
+    const pageData=await pageResponse.json(),page=Object.values(pageData.query&&pageData.query.pages||{})[0];
+    const qid=page&&page.pageprops&&page.pageprops.wikibase_item;
+    if(!qid)return '';
+    const entityParams=new URLSearchParams({action:'wbgetentities',ids:qid,props:'sitelinks',format:'json',origin:'*'});
+    const entityResponse=await fetch('https://www.wikidata.org/w/api.php?'+entityParams.toString());
+    if(!entityResponse.ok)return '';
+    const entityData=await entityResponse.json();
+    return entityData.entities&&entityData.entities[qid]&&entityData.entities[qid].sitelinks&&entityData.entities[qid].sitelinks.enwiki&&entityData.entities[qid].sitelinks.enwiki.title||'';
+  }catch(error){return ''}
+}
 async function fetchPersonImage(article){
   if(article.thumbnail&&isCommonsThumbnail(article.thumbnail)){
     const file=commonsFileFromThumb(article.thumbnail);
     const licensed=await commonsFileByTitle(file);
     if(licensed&&licensed.thumb)return licensed;
   }
-  return searchCommonsPortrait(article);
+  const localMatch=await searchCommonsPortrait(article);
+  if(localMatch)return localMatch;
+  const englishTitle=await englishWikiTitle(article);
+  if(englishTitle&&englishTitle!==article.title)return searchCommonsPortrait({...article,title:englishTitle});
+  return null;
 }
 function loadCorsImage(url){
   return new Promise((resolve,reject)=>{
@@ -812,6 +831,7 @@ $('gen').onclick=async()=>{
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
     const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
+    Object.keys(S.people).forEach(key=>{if(S.people[key]&&S.people[key].state==='fail')delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
