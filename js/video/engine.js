@@ -250,7 +250,7 @@ async function placeMedia(){
       S.place.push({m,sg:S.segs[si],span,mode:p.mode==='full'?'full':'card',enter:ENTERS.includes(p.enter)?p.enter:'pop'})});
     st.textContent='Медиа расставлены. Если кадр или оформление не подошли, поменяй их в списке ниже.';
   }catch(e){st.textContent='';showErr('Не удалось расставить медиа: '+e.message)}
-  renderMedia();compute()}
+  renderMedia();compute();if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 $('madd').onclick=async()=>{
   showErr('');const f=$('mfile').files[0];if(!f){showErr('Выбери фото или видео.');return}
   const kind=f.type==='image/gif'?'gif':f.type.startsWith('video')?'video':'photo',type=kind==='video'?'video':kind==='gif'?'gif':'image',url=URL.createObjectURL(f);let el;
@@ -498,7 +498,8 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
 /* Выбор фона */
 function selectBg(i){S.bg=i;curBg=-1;
   document.querySelectorAll('.chip').forEach((c,k)=>c.classList.toggle('on',k===i));
-  document.querySelectorAll('#grid .card').forEach((c,k)=>c.classList.toggle('sel',k===i))}
+  document.querySelectorAll('#grid .card').forEach((c,k)=>c.classList.toggle('sel',k===i));
+  if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 BACKGROUNDS.forEach((b,i)=>{const c=document.createElement('div');c.className='chip';c.textContent=b.name;c.onclick=()=>selectBg(i);$('chips').appendChild(c)});
 
 /* Gemini через Worker */
