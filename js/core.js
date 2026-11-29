@@ -10,13 +10,13 @@ document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{
 /* Настройки (хранятся в браузере) */
 const FONTS=['Montserrat','Inter','Oswald','Rubik','Playfair Display','Unbounded','Russo One'];
 const VOICES=['Kore','Puck','Charon','Fenrir','Aoede','Zephyr','Orus','Leda','Algenib','Sulafat'];
-const DEF={acc:'#00f0ff',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',vis:'ai',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
+const DEF={acc:'#a78bfa',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',vis:'ai',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('clipzy')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('clipzy',JSON.stringify(CFG))}catch(e){}};
+const save=()=>{try{localStorage.setItem('clipzy',JSON.stringify(CFG))}catch(e){}};\n// Обновляем старый стандартный бирюзовый акцент до новой палитры Clipzy.\nif(CFG.acc==='#00f0ff'){CFG.acc=DEF.acc;save();}
 
 /* Акцентный цвет */
-let PRI=CFG.acc,ACC=[0,240,255];
+let PRI=CFG.acc,ACC=[167,139,250];
 const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const rgb2hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 const A=a=>`rgba(${ACC[0]},${ACC[1]},${ACC[2]},${a})`;
