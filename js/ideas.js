@@ -6,7 +6,6 @@
   let dbPromise = null;
   let currentProjectId = null;
   let currentFolder = null;
-  let objectUrls = [];
   let saveTimer = null;
 
   const $i = id => document.getElementById(id);
@@ -94,12 +93,9 @@
 
   async function refreshCounts() {
     try {
-      const [projects, media, topics] = await Promise.all([all('projects'), all('media'), all('topics')]);
+      const [projects, topics] = await Promise.all([all('projects'), all('topics')]);
       const counts = {
         projects: projects.length,
-        photos: media.filter(x => x.kind === 'photo').length,
-        videos: media.filter(x => x.kind === 'video').length,
-        gifs: media.filter(x => x.kind === 'gif').length,
         topics: topics.length
       };
       Object.keys(counts).forEach(key => {
@@ -221,40 +217,6 @@
     return record.id;
   }
 
-  function releaseUrls() {
-    objectUrls.forEach(url => URL.revokeObjectURL(url));
-    objectUrls = [];
-  }
-
-  function mediaCard(record) {
-    const card = el('article', 'ideas-item');
-    const url = URL.createObjectURL(record.blob);
-    objectUrls.push(url);
-    let preview;
-    if (record.kind === 'video') {
-      preview = el('video', 'ideas-media-preview');
-      preview.src = url; preview.muted = true; preview.playsInline = true; preview.controls = true;
-    } else {
-      preview = el('img', 'ideas-media-preview');
-      preview.src = url; preview.alt = record.name || 'Изображение';
-    }
-    const meta = el('div', 'ideas-item-meta');
-    meta.append(
-      el('span', 'ideas-tag', record.kind === 'video' ? 'ВИДЕО' : record.kind === 'gif' ? 'GIF' : 'ФОТО'),
-      el('span', '', date(record.createdAt)),
-      el('span', '', (record.size / 1048576).toFixed(2) + ' МБ')
-    );
-    const actions = el('div', 'ideas-item-actions');
-    actions.appendChild(button('Удалить', 'danger', async () => {
-      if (!confirm('Удалить файл из библиотеки Clipzy?')) return;
-      await del('media', record.id);
-      await renderFolder();
-    }));
-    card.append(preview, el('h4', '', record.name || 'Без названия'), meta,
-      el('p', '', record.description || 'Без описания'), actions);
-    return card;
-  }
-
   function projectCard(project) {
     const card = el('article', 'ideas-item');
     const meta = el('div', 'ideas-item-meta');
@@ -313,10 +275,8 @@
 
   const folderMeta = {
     projects: ['Проекты', 'Сценарии, созданные в Clipzy.', 'Проектов пока нет', 'Создай первый сценарий — Clipzy сохранит его здесь автоматически.'],
-    photos: ['Фото', 'Загруженные изображения и фотографии.', 'Фотографий пока нет', 'Добавляй изображения в редакторе — они будут храниться здесь.'],
-    videos: ['Видео', 'Загруженные видеофайлы.', 'Видео пока нет', 'Загруженные видеоролики будут появляться в этой папке.'],
-    gifs: ['GIF', 'Анимированные изображения GIF.', 'GIF пока нет', 'Загружай GIF через добавление собственных медиа.'],
-    topics: ['Темы роликов', 'Темы, которые ты отправлял на создание сценария.', 'Тем пока нет', 'После создания сценария его тема автоматически появится здесь.']
+    topics: ['Темы роликов', 'Темы, которые ты отправлял на создание сценария.', 'Тем пока нет', 'После создания сценария его тема автоматически появится здесь.'],
+    analytics: ['Аналитика тем роликов', 'Будущая статистика и результаты по темам видеороликов.', 'Аналитика скоро появится', 'Этот раздел пока заглушка. Позже здесь будут собираться результаты и статистика тем роликов.']
   };
 
   async function openFolder(name) {
@@ -338,7 +298,6 @@
     const empty = $i('ideas-empty');
     const query = norm($i('ideas-search').value);
     box.replaceChildren();
-    releaseUrls();
 
     let records = [];
     if (currentFolder === 'projects') {
@@ -347,24 +306,23 @@
     } else if (currentFolder === 'topics') {
       records = await all('topics');
       records.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-    } else {
-      const allMedia = await all('media');
-      const kind = currentFolder === 'photos' ? 'photo' : currentFolder === 'videos' ? 'video' : 'gif';
-      records = allMedia.filter(item => item.kind === kind);
-      records.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
     }
+    // Аналитика тем пока намеренно является заглушкой.
 
     records.filter(item => norm([
-      item.title, item.prompt, item.text, item.name, item.description
+      item.title, item.prompt, item.text, item.name
     ].join(' ')).includes(query)).forEach(item => {
-      box.appendChild(currentFolder === 'projects' ? projectCard(item)
-        : currentFolder === 'topics' ? topicCard(item) : mediaCard(item));
+      box.appendChild(currentFolder === 'projects' ? projectCard(item) : topicCard(item));
     });
 
     const hasItems = box.childElementCount > 0;
     empty.hidden = hasItems;
-    $i('ideas-empty-title').textContent = query ? 'Ничего не найдено' : folderMeta[currentFolder][2];
-    $i('ideas-empty-text').textContent = query ? 'Измени поисковый запрос.' : folderMeta[currentFolder][3];
+    $i('ideas-empty-title').textContent = query
+      ? 'Ничего не найдено'
+      : folderMeta[currentFolder][2];
+    $i('ideas-empty-text').textContent = query
+      ? 'Измени поисковый запрос.'
+      : folderMeta[currentFolder][3];
     await refreshCounts();
   }
 
@@ -455,7 +413,6 @@
       currentFolder = null;
       $i('ideas-folder-view').hidden = true;
       $i('ideas-folders').hidden = false;
-      releaseUrls();
     });
     $i('ideas-search').addEventListener('input', () => renderFolder().catch(console.warn));
     $i('ideas-add-topic').addEventListener('click', () => addTopicManually().catch(error => alert(error.message)));
@@ -476,6 +433,31 @@
     await refreshCounts();
   }
 
-  window.ClipzyIdeas = { init, saveUpload, startProject, updateCurrentProject, scheduleSave };
+  async function listMedia(kind) {
+    const records = await all('media');
+    return records
+      .filter(record => !kind || record.kind === kind)
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  }
+
+  async function deleteMedia(id) {
+    const projects = await all('projects');
+    for (const project of projects) {
+      const ids = Array.isArray(project.mediaIds) ? project.mediaIds : [];
+      if (ids.includes(id)) {
+        project.mediaIds = ids.filter(value => value !== id);
+        project.placements = (project.placements || []).filter(item => item.mediaId !== id);
+        project.updatedAt = new Date().toISOString();
+        await put('projects', project);
+      }
+    }
+    await del('media', id);
+    await refreshCounts();
+  }
+
+  window.ClipzyIdeas = {
+    init, saveUpload, startProject, updateCurrentProject, scheduleSave,
+    listMedia, deleteMedia
+  };
   init().catch(error => console.warn('Clipzy Ideas: init', error));
 })();

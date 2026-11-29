@@ -41,7 +41,14 @@ function drawElCard(c,T){
   if(c.ui)UI[c.name](g,W,H,a,c.data.title);else FX[c.name](g,W,H,a,c.data);g.restore()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
-  const t=b.dataset.t;$('grid').hidden=t!=='bg';$('agrid').hidden=t!=='an';$('anote').hidden=t!=='an';$('ibox').hidden=t!=='ic';$('uigrid').hidden=t!=='ui';$('curgrid').hidden=t!=='cu';$('elgrid').hidden=t!=='el';$('elnote').hidden=t!=='el';$('unote').hidden=!(t==='ui'||t==='cu');if(t==='ic')replayIcons()});
+  const t=b.dataset.t,mediaTab=['photos','videos','gifs'].includes(t);
+  $('grid').hidden=t!=='bg';$('agrid').hidden=t!=='an';$('anote').hidden=t!=='an';$('ibox').hidden=t!=='ic';
+  $('uigrid').hidden=t!=='ui';$('curgrid').hidden=t!=='cu';$('elgrid').hidden=t!=='el';
+  $('elnote').hidden=t!=='el';$('unote').hidden=!(t==='ui'||t==='cu');
+  $('library-media-panel').hidden=!mediaTab;
+  if(t==='ic')replayIcons();
+  if(mediaTab&&window.renderClipzyLibraryMedia)window.renderClipzyLibraryMedia(t);
+});
 const icat=$('icat'),igrid=$('igrid');
 ['Все',...Object.keys(ICON_SETS)].forEach(t=>{const c=document.createElement('div');c.className='chip'+(t==='Все'?' on':'');c.textContent=t;
   c.onclick=()=>{icat.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));igrid.querySelectorAll('.icard').forEach(e=>e.hidden=!(t==='Все'||e.dataset.t===t));replayIcons()};icat.appendChild(c)});
