@@ -1,6 +1,6 @@
 /* Состояние видео */
 const VWd=540,VHt=960;
-const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},media:[],place:[],sfx:[]};
+const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],media:[],place:[],sfx:[]};
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -23,12 +23,6 @@ function compute(){
     if(S.segs[i].ad&&!S.segs[i].vis){let j=i;while(j+1<S.segs.length&&S.segs[j+1].ad&&!S.segs[j+1].vis)j++;
       const v={kind:'logos',imgs:S.ad.img?[S.ad.img]:[],cta:S.ad.link||'',ctaAt:S.segs[j].start,mode:'card',enter:'pop',si:i,ei:j,zone:(zi++%2?'bottom':'top')};
       for(let k=i;k<=j;k++)S.segs[k].vis=v;i=j+1}else i++}}
-  // Добавляем проверенные портреты людей на соответствующие реплики.
-  S.segs.forEach((sg,i)=>{
-    if(sg.vis||sg.ad)return;
-    const persons=(sg.people||[]).map(name=>S.people[personKey(name)]).filter(p=>p&&p.state==='ok').slice(0,2);
-    if(persons.length)sg.vis={kind:'people',persons,mode:'card',enter:LOGO_ENTER[(i+2)%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')};
-  });
   S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
     if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
   if(CFG.fx!=='0')S.segs.forEach((sg,i)=>{if(sg.vis||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
@@ -40,6 +34,28 @@ function compute(){
     if(v&&!seen.has(v)){seen.add(v);const nm=v.name;S.sfx.push({t:S.segs[v.si].start,type:v.kind==='fx'?(nm==='alert'?'impact':nm==='question'?'ding':'pop'):/slide|flip/.test(v.enter||'')?'whoosh':'pop'})}
     if(i>0&&planBg(i)!==planBg(i-1))S.sfx.push({t:sg.start,type:'swipe'})})}
   total=Math.max(0,t-S.gap);
+  S.peopleVisuals=[];
+  S.segs.forEach((sg,i)=>{
+    if(!sg.people||!sg.people.length)return;
+    sg.people.forEach(name=>{
+      const person=S.people[personKey(name)];
+      if(!person||person.state!=='ok')return;
+      const fraction=spokenNameFraction(sg,name);
+      if(fraction===null)return;
+      const startAt=sg.start+fraction*sg.dur;
+      S.peopleVisuals.push({
+        kind:'people',persons:[person],mode:'card',
+        enter:LOGO_ENTER[(i+2)%LOGO_ENTER.length],
+        si:i,ei:i,zone:(zi++%2?'bottom':'top'),
+        startAt,endAt:Math.min(total,startAt+1.7)
+      });
+    });
+  });
+  S.peopleVisuals.sort((a,b)=>a.startAt-b.startAt);
+  S.peopleVisuals.forEach((visual,i)=>{
+    const next=S.peopleVisuals[i+1];
+    if(next&&visual.endAt>next.startAt-.08)visual.endAt=Math.max(visual.startAt+.22,next.startAt-.08);
+  });
   $('seek').max=total||1;
   S.segs.forEach((sg,i)=>{const r=document.querySelector(`[data-i="${i}"]`);if(!r)return;
     r.querySelector('.d').textContent=sg.dur.toFixed(1)+' с'+(sg.buf?'':' ~');
@@ -225,6 +241,34 @@ const personKey=name=>String(name||'').trim().toLocaleLowerCase().replace(/ё/g,
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const safeMediaUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&['commons.wikimedia.org','creativecommons.org','www.creativecommons.org'].includes(u.hostname)?u.href:''}catch(e){return ''}};
 const PERSON_STOP=new Set(['сегодня','например','представьте','возможно','однако','сейчас','именно','важно','поэтому','потом','далее','наконец','кстати','сначала','вдруг','вместе','также','просто','впрочем','смотрите','в','на','и','а','но','это','этот','эта','эти','он','она','они','мы','вы','я','его','ее','её','для','после','перед','когда','если','потому','ведь','так','вот']);
+function spokenWordKey(word){
+  return String(word||'').toLocaleLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'');
+}
+function spokenNameFraction(sg,name){
+  const wanted=String(name||'').trim().split(/\s+/).map(spokenWordKey).filter(Boolean);
+  if(!wanted.length||!sg.chunks||!sg.chunks.length)return null;
+  let globalOffset=0;
+  for(const chunk of sg.chunks){
+    const words=chunk.words||[];
+    const keys=words.map(spokenWordKey);
+    for(let i=0;i<=keys.length-wanted.length;i++){
+      const matched=wanted.every((word,k)=>sameSpokenNameWord(word,keys[i+k]));
+      if(!matched)continue;
+      const before=words.slice(0,i).reduce((sum,word)=>sum+word.length+1,0);
+      const inChunk=words.reduce((sum,word)=>sum+word.length+1,0)||1;
+      return Math.max(0,Math.min(.995,chunk.t0+(before/inChunk)*(chunk.t1-chunk.t0)));
+    }
+    globalOffset+=chunk.t1-chunk.t0;
+  }
+  return null;
+}
+function sameSpokenNameWord(a,b){
+  if(!a||!b)return false;
+  if(a===b)return true;
+  if(!/^[а-яё]+$/i.test(a)||!/^[а-яё]+$/i.test(b))return false;
+  let i=0;while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
+  return i>=3&&Math.abs(a.length-b.length)<=3;
+}
 function detectPeople(text){
   const found=[];
   const re=/[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?(?:\s+[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?){1,3}/gu;
@@ -286,7 +330,7 @@ async function loadLogos(){
 
 /* Поиск публичных персон: Wikipedia подтверждает биографическую статью,
    Wikimedia Commons возвращает изображение и метаданные открытой лицензии. */
-const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|business magnate|business executive|media personality|television personality|internet personality|socialite|public figure|record producer|comedian|dancer|youtuber|streamer|инфлюенсер|стример|ютубер|тиктокер|телеведущ|шоумен|комик|танцовщик|танцовщица|продюсер|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
+const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|business magnate|business executive|technology entrepreneur|entrepreneur|software developer|programmer|media personality|television personality|internet personality|socialite|public figure|record producer|comedian|dancer|youtuber|streamer|инфлюенсер|стример|ютубер|тиктокер|телеведущ|шоумен|комик|танцовщик|танцовщица|продюсер|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
 const cleanMeta=value=>{
   const box=document.createElement('div');box.innerHTML=String(value||'');
   return (box.textContent||box.innerText||'').replace(/\s+/g,' ').trim();
@@ -296,26 +340,80 @@ function sameWikiWord(a,b){
   if(a===b)return true;
   if(!/^[а-яё]+$/i.test(a)||!/^[а-яё]+$/i.test(b))return false;
   let i=0;while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
-  return i>=4&&Math.abs(a.length-b.length)<=3;
+  return i>=3&&Math.abs(a.length-b.length)<=3;
+}
+const RU_FIRST_CANON={
+  'павла':'Павел','павлу':'Павел','павле':'Павел','павлом':'Павел',
+  'илона':'Илон','илону':'Илон','илоне':'Илон','илоном':'Илон',
+  'стива':'Стив','стиву':'Стив','стивом':'Стив',
+  'билла':'Билл','биллу':'Билл','биллом':'Билл',
+  'марка':'Марк','марку':'Марк','марком':'Марк',
+  'джобса':'Джобс','джобсу':'Джобс','джобсом':'Джобс'
+};
+function canonicalRussianName(name){
+  const words=String(name||'').trim().split(/\s+/).filter(Boolean);
+  if(!words.length)return '';
+  words[0]=RU_FIRST_CANON[words[0].toLocaleLowerCase()]||words[0];
+  for(let i=1;i<words.length;i++){
+    let word=words[i],low=word.toLocaleLowerCase(),canon=word;
+    if(/(?:ова|ёва)$/i.test(word))canon=word.replace(/(?:ова|ёва)$/i,'ов');
+    else if(/ева$/i.test(word))canon=word.replace(/ева$/i,'ев');
+    else if(/ина$/i.test(word))canon=word.replace(/ина$/i,'ин');
+    else if(/ого$/i.test(word))canon=word.replace(/ого$/i,'ый');
+    else if(/его$/i.test(word))canon=word.replace(/его$/i,'ий');
+    else if(/[а-яё]{4,}[ауыеом]$/i.test(word))canon=word.slice(0,-1);
+    words[i]=canon;
+  }
+  return words.join(' ');
+}
+const RU_TO_LATIN={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
+function transliterateRussian(value){
+  return String(value||'').split('').map(ch=>{
+    const low=ch.toLocaleLowerCase(),out=RU_TO_LATIN[low];
+    return out===undefined?ch:(ch===low?out:out.charAt(0).toUpperCase()+out.slice(1));
+  }).join('');
+}
+function personSearchTerms(name){
+  const canonical=canonicalRussianName(name);
+  return [...new Set([String(name||'').trim(),canonical,transliterateRussian(canonical)].filter(Boolean))];
+}
+async function fetchJsonRetry(url,options={},attempts=3){
+  let lastError;
+  for(let attempt=0;attempt<attempts;attempt++){
+    try{
+      const response=await fetch(url,options);
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      return await response.json();
+    }catch(error){
+      lastError=error;
+      if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+    }
+  }
+  throw lastError||new Error('Не удалось получить ответ от источника');
 }
 async function searchWikiPerson(name){
-  const candidates=[];
-  for(const lang of ['ru','en']){
-    try{
-      const query=new URLSearchParams({q:name,limit:'6'});
-      const response=await fetch('https://'+lang+'.wikipedia.org/w/rest.php/v1/search/page?'+query.toString(),{headers:{Accept:'application/json'}});
-      if(!response.ok)continue;
-      const data=await response.json(),pages=Array.isArray(data.pages)?data.pages:[];
-      const nameWords=wikiWords(name);
-      pages.forEach(page=>{
-        const title=String(page.title||''),description=String(page.description||'');
-        if(!title||!PERSON_DESCRIPTION.test(description)||/fictional|вымышленн|персонаж/i.test(description))return;
-        const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.some(candidate=>sameWikiWord(word,candidate))).length;
-        if(nameWords.length>=2&&matches<2)return;
-        if(nameWords.length===1&&matches<1)return;
-        candidates.push({title,description,lang,key:page.key||title,thumbnail:page.thumbnail&&page.thumbnail.url||'',score:matches*3+(page.thumbnail?1:0)});
-      });
-    }catch(error){console.warn('Wikipedia search failed:',error)}
+  const candidates=[],terms=personSearchTerms(name);
+  const ruTerms=[terms[0],terms[1]].filter(Boolean);
+  const enTerms=[terms[2],terms[0]].filter(Boolean).filter(term=>/[a-z]/i.test(term));
+  for(const [lang,queries] of [['ru',ruTerms],['en',enTerms]]){
+    for(const searchTerm of [...new Set(queries)]){
+      try{
+        const query=new URLSearchParams({q:searchTerm,limit:'6'});
+        const data=await fetchJsonRetry('https://'+lang+'.wikipedia.org/w/rest.php/v1/search/page?'+query.toString(),{headers:{Accept:'application/json'}},2);
+        const pages=Array.isArray(data.pages)?data.pages:[];
+        const nameWords=wikiWords(searchTerm);
+        pages.forEach(page=>{
+          const title=String(page.title||''),description=String(page.description||'');
+          if(!title||!PERSON_DESCRIPTION.test(description)||/fictional|вымышленн|персонаж/i.test(description))return;
+          const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.some(candidate=>sameWikiWord(word,candidate))).length;
+          if(nameWords.length>=2&&matches<2)return;
+          if(nameWords.length===1&&matches<1)return;
+          const key=(lang+':'+(page.key||title)).toLowerCase();
+          if(candidates.some(item=>item.key.toLowerCase()===key))return;
+          candidates.push({title,description,lang,key:page.key||title,thumbnail:page.thumbnail&&page.thumbnail.url||'',aliases:terms,searchTerms:terms,score:matches*3+(page.thumbnail?1:0)+(lang==='en'?1:0)});
+        });
+      }catch(error){console.warn('Wikipedia search failed:',lang,searchTerm,error)}
+    }
   }
   candidates.sort((a,b)=>b.score-a.score);
   return candidates;
@@ -348,34 +446,40 @@ async function commonsFileByTitle(fileTitle){
   const data=await response.json(),page=Object.values(data.query&&data.query.pages||{})[0],info=page&&page.imageinfo&&page.imageinfo[0];
   return normalizeCommonsImage(info);
 }
-function commonsMatchScore(page,articleTitle){
+function commonsMatchScore(page,articleTitle,aliases=[]){
   const meta=page.imageinfo&&page.imageinfo[0]&&page.imageinfo[0].extmetadata||{};
   const description=cleanMeta(meta.ImageDescription&&meta.ImageDescription.value)+' '+cleanMeta(meta.ObjectName&&meta.ObjectName.value);
   const title=String(page.title||'').replace(/^File:/,'');
-  const words=wikiWords(articleTitle).filter(w=>w.length>2),combined=wikiWords(title+' '+description);
-  const hits=words.filter(w=>combined.includes(w)).length;
-  if(words.length>=2&&hits<2)return 0;
-  if(words.length===1&&hits<1)return 0;
+  const combined=wikiWords(title+' '+description);
+  const names=[articleTitle,...aliases].filter(Boolean);
+  const hits=Math.max(0,...names.map(name=>{
+    const words=wikiWords(name).filter(w=>w.length>2);
+    return words.filter(w=>combined.includes(w)).length;
+  }));
+  const required=names.some(name=>wikiWords(name).filter(w=>w.length>2).length>=2)?2:1;
+  if(hits<required)return 0;
   const portrait=/portrait|headshot|photo of|photograph of|портрет|фотографи[яи] человека/i.test(title+' '+description)?1:0;
   return hits*4+portrait;
 }
-async function searchCommonsPortrait(article){
-  const queries=['"'+article.title+'" portrait','"'+article.title+'"'];
-  for(const term of queries){
-    const query=new URLSearchParams({
-      action:'query',generator:'search',gsrsearch:term,
-      gsrnamespace:'6',gsrlimit:'10',prop:'imageinfo',iiprop:'url|extmetadata',
-      iiurlwidth:'720',format:'json',origin:'*'
-    });
-    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
-    if(!response.ok)continue;
-    const data=await response.json(),pages=Object.values(data.query&&data.query.pages||{});
-    pages.sort((a,b)=>commonsMatchScore(b,article.title)-commonsMatchScore(a,article.title));
-    for(const page of pages){
-      if(commonsMatchScore(page,article.title)<6)continue;
-      const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
-      if(normalized&&normalized.thumb)return normalized;
-    }
+async function searchCommonsPortrait(article,requestedName=''){
+  const aliases=[...(article.aliases||[]),...personSearchTerms(requestedName)];
+  const terms=[article.title+' portrait',article.title,...aliases.map(value=>'"'+value+'" portrait'),...aliases.map(value=>'"'+value+'"')];
+  for(const term of [...new Set(terms)]){
+    try{
+      const query=new URLSearchParams({
+        action:'query',generator:'search',gsrsearch:term,
+        gsrnamespace:'6',gsrlimit:'12',prop:'imageinfo',iiprop:'url|extmetadata',
+        iiurlwidth:'720',format:'json',origin:'*'
+      });
+      const data=await fetchJsonRetry('https://commons.wikimedia.org/w/api.php?'+query.toString(),{},2);
+      const pages=Object.values(data.query&&data.query.pages||{});
+      pages.sort((a,b)=>commonsMatchScore(b,article.title,aliases)-commonsMatchScore(a,article.title,aliases));
+      for(const page of pages){
+        if(commonsMatchScore(page,article.title,aliases)<6)continue;
+        const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
+        if(normalized&&normalized.thumb)return normalized;
+      }
+    }catch(error){console.warn('Commons portrait search failed:',term,error)}
   }
   return null;
 }
@@ -394,16 +498,37 @@ async function englishWikiTitle(article){
     return entityData.entities&&entityData.entities[qid]&&entityData.entities[qid].sitelinks&&entityData.entities[qid].sitelinks.enwiki&&entityData.entities[qid].sitelinks.enwiki.title||'';
   }catch(error){return ''}
 }
-async function fetchPersonImage(article){
+const CURATED_PERSON_FILES={
+  'павел дуров':['Pavel Durov sitting portrait (cropped).jpg','Pavel Durov sitting portrait.jpg','Pavel Durov (2012).jpg']
+};
+async function curatedPersonImage(name){
+  const key=personKey(canonicalRussianName(name));
+  const files=CURATED_PERSON_FILES[key]||[];
+  for(const file of files){
+    try{
+      const photo=await commonsFileByTitle(file);
+      if(!photo||!photo.thumb)continue;
+      try{
+        const img=await loadCorsImage(photo.thumb);
+        return {photo,img,title:canonicalRussianName(name)||name};
+      }catch(error){console.warn('Curated Commons portrait failed:',file,error)}
+    }catch(error){console.warn('Curated Commons metadata failed:',file,error)}
+  }
+  return null;
+}
+async function fetchPersonImage(article,requestedName=''){
   if(article.thumbnail&&isCommonsThumbnail(article.thumbnail)){
     const file=commonsFileFromThumb(article.thumbnail);
     const licensed=await commonsFileByTitle(file);
     if(licensed&&licensed.thumb)return licensed;
   }
-  const localMatch=await searchCommonsPortrait(article);
+  const localMatch=await searchCommonsPortrait(article,requestedName);
   if(localMatch)return localMatch;
   const englishTitle=await englishWikiTitle(article);
-  if(englishTitle&&englishTitle!==article.title)return searchCommonsPortrait({...article,title:englishTitle});
+  if(englishTitle&&englishTitle!==article.title){
+    const englishMatch=await searchCommonsPortrait({...article,title:englishTitle},requestedName);
+    if(englishMatch)return englishMatch;
+  }
   return null;
 }
 function loadCorsImage(url){
@@ -419,25 +544,37 @@ async function loadPeople(){
   const todo=[];
   S.segs.forEach(sg=>(sg.people||[]).forEach(name=>{
     const key=personKey(name);
-    if(key&&!S.people[key]){S.people[key]={state:'loading',name};todo.push({key,name})}
+    if(key&&(!S.people[key]||S.people[key].state==='fail')){
+      delete S.people[key];
+      S.people[key]={state:'loading',name};
+      todo.push({key,name});
+    }
   }));
   updateChips();let next=0;
   const work=async()=>{
     while(next<todo.length){
       const item=todo[next++];
       try{
-        const articles=await searchWikiPerson(item.name);
         let found=null;
-        for(const article of articles){
-          try{
-            const photo=await fetchPersonImage(article);
-            if(!photo)continue;
-            const img=await loadCorsImage(photo.thumb);
-            found={state:'ok',name:item.name,title:article.title,description:article.description,
-              articleUrl:'https://'+article.lang+'.wikipedia.org/wiki/'+encodeURIComponent(article.key.replace(/ /g,'_')),
-              img,source:photo.source,license:photo.license,licenseUrl:photo.licenseUrl,artist:photo.artist};
-            break;
-          }catch(error){console.warn('Person image candidate failed:',article.title,error)}
+        const curated=await curatedPersonImage(item.name);
+        if(curated){
+          found={state:'ok',name:item.name,title:curated.title,description:'Портрет из Wikimedia Commons',
+            articleUrl:curated.photo.source,img:curated.img,source:curated.photo.source,
+            license:curated.photo.license,licenseUrl:curated.photo.licenseUrl,artist:curated.photo.artist};
+        }
+        if(!found){
+          const articles=await searchWikiPerson(item.name);
+          for(const article of articles){
+            try{
+              const photo=await fetchPersonImage(article,item.name);
+              if(!photo)continue;
+              const img=await loadCorsImage(photo.thumb);
+              found={state:'ok',name:item.name,title:article.title,description:article.description,
+                articleUrl:'https://'+article.lang+'.wikipedia.org/wiki/'+encodeURIComponent(article.key.replace(/ /g,'_')),
+                img,source:photo.source,license:photo.license,licenseUrl:photo.licenseUrl,artist:photo.artist};
+              break;
+            }catch(error){console.warn('Person image candidate failed:',article.title,error)}
+          }
         }
         if(!found)throw new Error('Не нашёл подходящий портрет с открытой лицензией');
         S.people[item.key]=found;
@@ -543,7 +680,10 @@ function drawPeopleVisual(g,w,h,v,P){
 }
 function drawVisual(g,w,h,v,pos){
   const s0=S.segs[v.si],s1=S.segs[v.ei];if(!s0||!s1)return;
-  const age=Math.max(0,pos-s0.start),out=Math.max(0,Math.min(1,(s1.start+s1.dur-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
+  if(v.kind==='people'&&(pos<v.startAt||pos>v.endAt)){g.restore();return}
+  const visualStart=v.kind==='people'?v.startAt:s0.start;
+  const visualEnd=v.kind==='people'?v.endAt:s1.start+s1.dur;
+  const age=Math.max(0,pos-visualStart),out=Math.max(0,Math.min(1,(visualEnd-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
   g.save();g.globalAlpha=Math.max(0,Math.min(1,P.a))*out;
   if(v.kind==='media'){
     const el=v.m.el;if(el.tagName==='VIDEO')syncVideo(el,pos-s0.start);
@@ -740,7 +880,8 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   g.translate(VWd/2,VHt/2);g.scale(punch,punch);g.translate(-VWd/2,-VHt/2);
   safe(g,K,()=>{for(let k=0;k<steps;k++)vidInst.draw(g,T+k/60,VWd,VHt)},'фон «'+BACKGROUNDS[curBg].name+'»');
   g.shadowBlur=0;g.globalAlpha=1;
-  const v=sg&&sg.vis,full=v&&v.mode==='full'&&v.kind==='media';
+  const personVisual=S.peopleVisuals.find(item=>pos>=item.startAt&&pos<=item.endAt);
+  const v=personVisual||(sg&&sg.vis),full=v&&v.mode==='full'&&v.kind==='media';
   if(!full&&+CFG.dim>0){g.fillStyle='rgba(0,0,0,'+(CFG.dim/100)+')';g.fillRect(0,0,VWd,VHt)}   // затемнение фона для читаемости текста
   S.media.forEach(m=>{if(m.type==='video'&&(!v||v.m!==m)&&!m.el.paused)m.el.pause()});
   if(v&&!v.broken)safe(g,K,()=>drawVisual(g,VWd,VHt,v,pos),'элемент «'+(v.name||v.kind)+'»',v);
