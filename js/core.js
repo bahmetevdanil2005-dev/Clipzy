@@ -10,12 +10,28 @@ document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{
 /* Настройки (хранятся в браузере) */
 const FONTS=['Montserrat','Inter','Oswald','Rubik','Playfair Display','Unbounded','Russo One'];
 const VOICES=['Kore','Puck','Charon','Fenrir','Aoede','Zephyr','Orus','Leda','Algenib','Sulafat'];
-const DEF={acc:'#a78bfa',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',vis:'ai',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
+const DEF={theme:'dark',acc:'#f4f4f4',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',vis:'ai',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('clipzy')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('clipzy',JSON.stringify(CFG))}catch(e){}};
 // Обновляем старый стандартный бирюзовый акцент до новой палитры Clipzy.
-if(CFG.acc==='#00f0ff'){CFG.acc=DEF.acc;save();}
+if(CFG.acc==='#00f0ff'||CFG.acc==='#a78bfa'){CFG.acc=DEF.acc;save();}
+CFG.theme=CFG.theme==='light'?'light':'dark';
+const setClipzyTheme=(mode,persist=true)=>{
+ CFG.theme=mode==='light'?'light':'dark';
+ document.documentElement.dataset.theme=CFG.theme;
+ document.documentElement.style.colorScheme=CFG.theme;
+ document.documentElement.style.setProperty('--pri',CFG.theme==='light'?'#171719':'#f4f4f4');
+ document.querySelectorAll('[data-theme-choice]').forEach(button=>{
+  const active=button.dataset.themeChoice===CFG.theme;
+  button.classList.toggle('active',active);
+  button.setAttribute('aria-pressed',String(active));
+ });
+ if(persist)save();
+ return CFG.theme;
+};
+window.setClipzyTheme=setClipzyTheme;
+setClipzyTheme(CFG.theme,false);
 
 /* Акцентный цвет */
 let PRI=CFG.acc,ACC=[167,139,250];
@@ -30,7 +46,7 @@ function HI(){
   const l=.58,c=(1-Math.abs(2*l-1)),x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2,k=Math.floor(h/60);
   const v=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][k%6];return rgb2hex(v.map(t=>(t+m)*255))}
 function refreshHi(){const e=$('sampleHi');if(e)e.style.color=HI()}
-function setAcc(h){CFG.acc=h;PRI=h;ACC=hex2rgb(h);document.documentElement.style.setProperty('--pri',h);$('acc').value=h;refreshHi();save();
+function setAcc(h){CFG.acc=h;PRI=h;ACC=hex2rgb(h);document.documentElement.style.setProperty('--pri',CFG.theme==='light'?'#171719':'#f4f4f4');$('acc').value=h;const colorLabel=$('accValue');if(colorLabel)colorLabel.textContent=h.toUpperCase();refreshHi();save();
   document.querySelectorAll('#sw div').forEach(d=>d.classList.toggle('on',d.dataset.c===h))}
 
 /* Perlin noise */
