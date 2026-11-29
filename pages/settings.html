@@ -1,13 +1,18 @@
 <section class="screen" id="settings"><div class="wrap">
   <div class="page-header-mount" data-page-header="Настройки"></div>
 
-  <h4>Цвета</h4>
+  <h4>Оформление</h4>
+  <div class="theme-options" role="group" aria-label="Тема приложения">
+    <button class="theme-option" type="button" data-theme-choice="dark" aria-pressed="true"><span class="theme-option-preview dark-preview"><i></i><i></i><i></i></span><span class="theme-option-copy"><b>Тёмная</b><small>Чёрно-белая</small></span><span class="theme-option-check" aria-hidden="true">✓</span></button>
+    <button class="theme-option" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-option-preview light-preview"><i></i><i></i><i></i></span><span class="theme-option-copy"><b>Светлая</b><small>Чистая и минимальная</small></span><span class="theme-option-check" aria-hidden="true">✓</span></button>
+  </div>
+  <h4>Цвета видео</h4>
   <label class="field">Фото для акцентных цветов<input type="file" id="photo" accept="image/*" style="color:var(--mut)"></label>
   <div class="sw" id="sw"></div>
   <p class="note" id="swNote"></p>
   <div class="two">
-    <label class="field">Акцент (фон, активное слово)<input type="color" id="acc" style="width:100%;height:44px;border:0;background:none"></label>
-    <label class="field">Цвет текста субтитров<input type="color" id="acc2" style="width:100%;height:44px;border:0;background:none"></label>
+    <label class="field">Акцент видео<span class="color-control"><input type="color" id="acc" aria-label="Акцентный цвет видео" style="width:100%;height:44px;border:0;background:none"><span class="color-hex" id="accValue">#F4F4F4</span><span class="color-hint">ИЗМЕНИТЬ</span></span></label>
+    <label class="field">Цвет текста субтитров<span class="color-control"><input type="color" id="acc2" aria-label="Цвет текста субтитров" style="width:100%;height:44px;border:0;background:none"><span class="color-hex" id="acc2Value">#FFFFFF</span><span class="color-hint">ИЗМЕНИТЬ</span></span></label>
   </div>
 
   <h4>Субтитры</h4>
@@ -27,7 +32,7 @@
   </div>
   <div class="two">
     <label class="field">Выделение слова<select id="hiAuto"><option value="1">Авто (контрастный к фону)</option><option value="0">Свой цвет</option></select></label>
-    <label class="field">Свой цвет выделения<input type="color" id="hi" style="width:100%;height:44px;border:0;background:none"></label>
+    <label class="field">Свой цвет выделения<span class="color-control"><input type="color" id="hi" aria-label="Цвет выделения" style="width:100%;height:44px;border:0;background:none"><span class="color-hex" id="hiValue">#FFE14D</span><span class="color-hint">ИЗМЕНИТЬ</span></span></label>
   </div>
   <label class="field"><span>Затемнение фона под текстом: <b id="dimv"></b></span><input type="range" id="dim" min="0" max="70" step="5"></label>
 
