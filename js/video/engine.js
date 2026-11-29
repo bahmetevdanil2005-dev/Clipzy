@@ -1,6 +1,6 @@
 /* Состояние видео */
 const VWd=540,VHt=960;
-const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},media:[],place:[],sfx:[]};
+const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},media:[],place:[],sfx:[]};
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -25,6 +25,12 @@ function compute(){
       for(let k=i;k<=j;k++)S.segs[k].vis=v;i=j+1}else i++}}
   S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
     if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
+  // Добавляем проверенные портреты людей на соответствующие реплики.
+  S.segs.forEach((sg,i)=>{
+    if(sg.vis||sg.ad)return;
+    const persons=(sg.people||[]).map(name=>S.people[personKey(name)]).filter(p=>p&&p.state==='ok').slice(0,2);
+    if(persons.length)sg.vis={kind:'people',persons,mode:'card',enter:LOGO_ENTER[(i+2)%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')};
+  });
   if(CFG.fx!=='0')S.segs.forEach((sg,i)=>{if(sg.vis||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
     const name=kind==='ui'?sg.ui:sg.fx,nx=S.segs[i+1],ei=(SPAN[name]||1)>1&&nx&&!nx.vis&&!nx.ad&&(kind==='ui'||(!nx.ui&&!nx.fx&&!nx.icon))?i+1:i;   // UI-сцене нужно 3–4 секунды: она занимает и следующую реплику
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top')};
@@ -50,10 +56,17 @@ function renderSegs(){
 $('segs').addEventListener('input',e=>{
   if(e.target.tagName!=='TEXTAREA')return;const i=+e.target.closest('.seg').dataset.i;
   S.segs[i].text=e.target.value;S.segs[i].buf=null;compute()});
+$('segs').addEventListener('change',e=>{
+  if(e.target.tagName!=='TEXTAREA')return;
+  const i=+e.target.closest('.seg').dataset.i,sg=S.segs[i];
+  sg.people=segmentPeople(sg.people,sg.text);
+  loadPeople();
+});
 $('segs').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const i=+b.closest('.seg').dataset.i,sg=S.segs[i];
   if(b.dataset.a==='ri'){sg.icon='';updateChips();compute();return}
   if(b.dataset.a==='rb'){sg.brands.splice(+b.dataset.bi,1);updateChips();compute();return}
+  if(b.dataset.a==='rppl'){sg.people.splice(+b.dataset.pi,1);updateChips();compute();return}
   if(b.dataset.a==='rm')sg.rate=Math.max(.6,+(sg.rate-.05).toFixed(2));
   if(b.dataset.a==='rp')sg.rate=Math.min(1.6,+(sg.rate+.05).toFixed(2));
   if(b.dataset.a==='go'){seekTo(sg.start);return}
@@ -208,10 +221,47 @@ function drawAnimCard(c,T){
 /* ── Логотипы компаний и свои медиа ── */
 const ENTERS=['pop','slide-up','slide-left','slide-right','zoom','flip','blur'],LOGO_ENTER=['pop','slide-up','zoom','slide-left','flip','slide-right','blur'];
 const brandKey=b=>(b.domain||b.name||'').toLowerCase();
+const personKey=name=>String(name||'').trim().toLocaleLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const PERSON_STOP=new Set(['сегодня','например','представьте','возможно','однако','сейчас','именно','важно','поэтому','потом','далее','наконец','кстати','сначала','вдруг','вместе','также','просто','впрочем','смотрите','в','на','и','а','но','это','этот','эта','эти','он','она','они','мы','вы','я','его','ее','её','для','после','перед','когда','если','потому','ведь','так','вот']);
+function detectPeople(text){
+  const found=[];
+  const re=/[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?(?:\s+[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?){1,3}/gu;
+  for(const match of String(text||'').matchAll(re)){
+    let words=match[0].trim().split(/\s+/);
+    while(words.length&&PERSON_STOP.has(words[0].toLocaleLowerCase()))words.shift();
+    if(words.length<2)continue;
+    const variants=[words.slice(-3).join(' '),words.slice(-2).join(' ')];
+    variants.forEach(name=>{
+      const key=personKey(name);
+      if(name.split(/\s+/).length>=2&&!found.some(x=>personKey(x)===key))found.push(name);
+    });
+  }
+  return found.slice(0,4);
+}
+function segmentPeople(raw,text){
+  const supplied=(Array.isArray(raw)?raw:raw?[raw]:[]).map(item=>{
+    if(typeof item==='string')return item;
+    return item&&typeof item==='object'?(item.name||item.fullName||item.person||''):'';
+  }).filter(Boolean);
+  return [...new Map([...supplied,...detectPeople(text)].map(name=>[personKey(name),String(name).trim()])).values()].slice(0,4);
+}
 function updateChips(){
-  document.querySelectorAll('#segs .seg').forEach(r=>{const sg=S.segs[+r.dataset.i],box=r.querySelector('.brands');if(!sg||!box)return;
-    box.innerHTML=(sg.ad?'<span class="bchip" style="background:var(--pri);color:#001014;font-weight:700">реклама</span>':'')+(sg.icon&&!sg.ad?`<span class="bchip">иконка: ${sg.icon}<button data-a="ri">✕</button></span>`:'')+(sg.brands||[]).map((b,bi)=>{const l=S.logos[brandKey(b)],st=!l||l.state==='loading'?'⏳':l.state==='ok'?'✓':'логотип не найден';
-      return `<span class="bchip" title="${(l&&l.err||'').replace(/"/g,'')}">${b.name.replace(/</g,'&lt;')} ${st}<button data-a="rb" data-bi="${bi}">✕</button></span>`}).join('')})}
+  document.querySelectorAll('#segs .seg').forEach(r=>{
+    const sg=S.segs[+r.dataset.i],box=r.querySelector('.brands');if(!sg||!box)return;
+    const brands=(sg.brands||[]).map((b,bi)=>{
+      const l=S.logos[brandKey(b)],st=!l||l.state==='loading'?'⏳':l.state==='ok'?'✓':'логотип не найден';
+      return '<span class="bchip" title="'+escapeHtml(l&&l.err||'')+'">'+escapeHtml(b.name)+' '+st+'<button data-a="rb" data-bi="'+bi+'" aria-label="Убрать логотип">✕</button></span>';
+    }).join('');
+    const people=(sg.people||[]).map((name,pi)=>{
+      const p=S.people[personKey(name)],status=!p||p.state==='loading'?'ищу фото…':p.state==='ok'?'фото найдено':'фото не найдено';
+      const hint=p&&p.state==='ok'?[p.artist,p.license,p.source].filter(Boolean).join(' · '):(p&&p.err||'');
+      return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
+    }).join('');
+    box.innerHTML=(sg.ad?'<span class="bchip ad-chip">реклама</span>':'')+
+      (sg.icon&&!sg.ad?'<span class="bchip">иконка: '+escapeHtml(sg.icon)+'<button data-a="ri" aria-label="Убрать иконку">✕</button></span>':'')+brands+people;
+  });
+}
 async function loadLogos(){
   const todo=[];S.segs.forEach(sg=>(sg.ad&&S.ad&&S.ad.img?[]:(sg.brands||[])).forEach(b=>{const k=brandKey(b);if(k&&!S.logos[k]){S.logos[k]={state:'loading'};todo.push([k,b])}}));
   updateChips();let i=0;
@@ -220,6 +270,142 @@ async function loadLogos(){
     catch(e){S.logos[k]={state:'fail',err:e.message}}
     updateChips();compute()}};
   await Promise.all([work(),work()])}
+
+/* Поиск публичных персон: Wikipedia подтверждает биографическую статью,
+   Wikimedia Commons возвращает изображение и метаданные открытой лицензии. */
+const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
+const cleanMeta=value=>{
+  const box=document.createElement('div');box.innerHTML=String(value||'');
+  return (box.textContent||box.innerText||'').replace(/\s+/g,' ').trim();
+};
+const wikiWords=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/ё/g,'е').match(/[\p{L}\d]+/gu)||[];
+async function searchWikiPerson(name){
+  const candidates=[];
+  for(const lang of ['ru','en']){
+    try{
+      const query=new URLSearchParams({q:name,limit:'6'});
+      const response=await fetch('https://'+lang+'.wikipedia.org/w/rest.php/v1/search/page?'+query.toString(),{headers:{Accept:'application/json'}});
+      if(!response.ok)continue;
+      const data=await response.json(),pages=Array.isArray(data.pages)?data.pages:[];
+      const nameWords=wikiWords(name);
+      pages.forEach(page=>{
+        const title=String(page.title||''),description=String(page.description||'');
+        if(!title||!PERSON_DESCRIPTION.test(description)||/fictional|вымышленн|персонаж/i.test(description))return;
+        const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.includes(word)).length;
+        if(nameWords.length>=2&&matches<2)return;
+        if(nameWords.length===1&&matches<1)return;
+        candidates.push({title,description,lang,key:page.key||title,thumbnail:page.thumbnail&&page.thumbnail.url||'',score:matches*3+(page.thumbnail?1:0)});
+      });
+    }catch(error){console.warn('Wikipedia search failed:',error)}
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  return candidates;
+}
+function isCommonsThumbnail(url){
+  try{return new URL(url).pathname.includes('/wikipedia/commons/')}catch(e){return false}
+}
+function commonsFileFromThumb(url){
+  try{
+    const parts=decodeURIComponent(new URL(url).pathname).split('/');
+    const ti=parts.indexOf('thumb');
+    return ti>=0?parts[ti+3]||'':parts[parts.length-1]||'';
+  }catch(e){return ''}
+}
+function licenseAllowed(label){
+  return /^(?:CC0(?:\s|$)|CC BY(?:-SA)?(?:\s|$)|Public domain(?:\s|$)|PD(?:-|\s|$)|GFDL(?:\s|$))/i.test(String(label||'').trim());
+}
+function normalizeCommonsImage(info){
+  const meta=info&&info.extmetadata||{};
+  const license=cleanMeta(meta.LicenseShortName&&meta.LicenseShortName.value);
+  if(!licenseAllowed(license))return null;
+  const artist=cleanMeta(meta.Artist&&meta.Artist.value)||cleanMeta(meta.Credit&&meta.Credit.value)||'Автор не указан';
+  return {thumb:info.thumburl||info.url||'',source:info.descriptionurl||'',license,licenseUrl:cleanMeta(meta.LicenseUrl&&meta.LicenseUrl.value),artist};
+}
+async function commonsFileByTitle(fileTitle){
+  if(!fileTitle)return null;
+  const query=new URLSearchParams({action:'query',titles:'File:'+fileTitle,prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'720',format:'json',origin:'*'});
+  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
+  if(!response.ok)throw new Error('Wikimedia Commons HTTP '+response.status);
+  const data=await response.json(),page=Object.values(data.query&&data.query.pages||{})[0],info=page&&page.imageinfo&&page.imageinfo[0];
+  return normalizeCommonsImage(info);
+}
+function commonsMatchScore(page,articleTitle){
+  const meta=page.imageinfo&&page.imageinfo[0]&&page.imageinfo[0].extmetadata||{};
+  const description=cleanMeta(meta.ImageDescription&&meta.ImageDescription.value)+' '+cleanMeta(meta.ObjectName&&meta.ObjectName.value);
+  const title=String(page.title||'').replace(/^File:/,'');
+  const words=wikiWords(articleTitle).filter(w=>w.length>2),combined=wikiWords(title+' '+description);
+  const hits=words.filter(w=>combined.includes(w)).length;
+  if(words.length>=2&&hits<2)return 0;
+  if(words.length===1&&hits<1)return 0;
+  const portrait=/portrait|headshot|photo of|photograph of|портрет|фотографи[яи] человека/i.test(title+' '+description)?1:0;
+  return hits*4+portrait;
+}
+async function searchCommonsPortrait(article){
+  const query=new URLSearchParams({
+    action:'query',generator:'search',gsrsearch:'"'+article.title+'" portrait',
+    gsrnamespace:'6',gsrlimit:'10',prop:'imageinfo',iiprop:'url|extmetadata',
+    iiurlwidth:'720',format:'json',origin:'*'
+  });
+  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
+  if(!response.ok)throw new Error('Commons search HTTP '+response.status);
+  const data=await response.json(),pages=Object.values(data.query&&data.query.pages||{});
+  pages.sort((a,b)=>commonsMatchScore(b,article.title)-commonsMatchScore(a,article.title));
+  for(const page of pages){
+    if(commonsMatchScore(page,article.title)<6)continue;
+    const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
+    if(normalized&&normalized.thumb)return normalized;
+  }
+  return null;
+}
+async function fetchPersonImage(article){
+  if(article.thumbnail&&isCommonsThumbnail(article.thumbnail)){
+    const file=commonsFileFromThumb(article.thumbnail);
+    const licensed=await commonsFileByTitle(file);
+    if(licensed&&licensed.thumb)return licensed;
+  }
+  return searchCommonsPortrait(article);
+}
+function loadCorsImage(url){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.crossOrigin='anonymous';image.referrerPolicy='no-referrer';
+    image.onload=()=>resolve(image);
+    image.onerror=()=>reject(new Error('Браузер не смог загрузить портрет из Wikimedia Commons'));
+    image.src=url;
+  });
+}
+async function loadPeople(){
+  const todo=[];
+  S.segs.forEach(sg=>(sg.people||[]).forEach(name=>{
+    const key=personKey(name);
+    if(key&&!S.people[key]){S.people[key]={state:'loading',name};todo.push({key,name})}
+  }));
+  updateChips();let next=0;
+  const work=async()=>{
+    while(next<todo.length){
+      const item=todo[next++];
+      try{
+        const articles=await searchWikiPerson(item.name);
+        let found=null;
+        for(const article of articles){
+          try{
+            const photo=await fetchPersonImage(article);
+            if(!photo)continue;
+            const img=await loadCorsImage(photo.thumb);
+            found={state:'ok',name:item.name,title:article.title,description:article.description,
+              articleUrl:'https://'+article.lang+'.wikipedia.org/wiki/'+encodeURIComponent(article.key.replace(/ /g,'_')),
+              img,source:photo.source,license:photo.license,licenseUrl:photo.licenseUrl,artist:photo.artist};
+            break;
+          }catch(error){console.warn('Person image candidate failed:',article.title,error)}
+        }
+        if(!found)throw new Error('Не нашёл подходящий портрет с открытой лицензией');
+        S.people[item.key]=found;
+      }catch(error){S.people[item.key]={state:'fail',name:item.name,err:error.message}}
+      updateChips();compute();
+    }
+  };
+  await Promise.all([work(),work()]);
+}
 
 function renderMedia(){
   $('mlist').innerHTML=S.media.map((m,i)=>{const pl=S.place.find(p=>p.m===m),si=pl?S.segs.indexOf(pl.sg):-1;
@@ -286,6 +472,34 @@ function logoInfo(im){   // определяем, есть ли у логоти�
     let L=0,n=0;for(let i=0;i<d.length;i+=4){if(d[i+3]<128)continue;L+=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255;n++}
     li={opaque:ca/(8*255)>.9,lum:n?L/n:.5}}catch(e){}
   return im._li=li}
+function drawPeopleVisual(g,w,h,v,P){
+  const persons=(v.persons||[]).filter(p=>p&&p.img);if(!persons.length)return;
+  const count=persons.length,gap=16,cardW=Math.min(count===1?w*.62:w*.405,(w*.88-gap*(count-1))/count);
+  const cardH=Math.min(h*.37,cardW*1.24),cy=v.zone==='bottom'?h*.73:h*.27,totalW=count*cardW+(count-1)*gap;
+  g.save();g.translate(w/2+P.tx,cy+P.ty);g.scale(P.s*P.sx,P.s);
+  persons.forEach((person,index)=>{
+    const cx=-totalW/2+cardW/2+index*(cardW+gap),x=cx-cardW/2,y=-cardH/2,r=22,img=person.img;
+    const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+    g.save();g.shadowColor='rgba(0,0,0,.62)';g.shadowBlur=30;g.shadowOffsetY=12;
+    rr(g,x,y,cardW,cardH,r);g.fillStyle='#08090c';g.fill();g.shadowBlur=0;g.shadowOffsetY=0;
+    g.save();rr(g,x,y,cardW,cardH,r);g.clip();
+    const scale=Math.max(cardW/iw,cardH/ih),dw=iw*scale,dh=ih*scale;
+    g.drawImage(img,cx-dw/2,-cardH/2+(cardH-dh)/2,dw,dh);
+    const fade=g.createLinearGradient(0,cardH*.12,0,cardH*.5);
+    fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.42,'rgba(0,0,0,.5)');fade.addColorStop(1,'rgba(0,0,0,.94)');
+    g.fillStyle=fade;g.fillRect(x,y+cardH*.1,cardW,cardH*.9);g.restore();
+    rr(g,x,y,cardW,cardH,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.36)';g.stroke();
+    g.textAlign='center';g.textBaseline='middle';
+    let nameSize=Math.min(23,cardW*.095);g.font='800 '+nameSize+'px "Montserrat",sans-serif';
+    while(g.measureText(person.name).width>cardW*.88&&nameSize>12){nameSize-=1;g.font='800 '+nameSize+'px "Montserrat",sans-serif'}
+    g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=8;g.fillText(person.name,cx,y+cardH*.76,cardW*.9);g.shadowBlur=0;
+    const credit=(person.artist==='Автор не указан'?'Wikimedia Commons':person.artist+' · Wikimedia Commons')+' · '+person.license;
+    let creditSize=Math.min(9,cardW*.038);g.font='600 '+creditSize+'px "Montserrat",sans-serif';
+    while(g.measureText(credit).width>cardW*.9&&creditSize>6){creditSize-=.5;g.font='600 '+creditSize+'px "Montserrat",sans-serif'}
+    g.fillStyle='rgba(255,255,255,.82)';g.fillText(credit,cx,y+cardH*.9,cardW*.92);g.restore();
+  });
+  g.restore();
+}
 function drawVisual(g,w,h,v,pos){
   const s0=S.segs[v.si],s1=S.segs[v.ei];if(!s0||!s1)return;
   const age=Math.max(0,pos-s0.start),out=Math.max(0,Math.min(1,(s1.start+s1.dur-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
@@ -300,7 +514,7 @@ function drawVisual(g,w,h,v,pos){
     g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=34;g.fillStyle='#000';rr(g,-dw/2,-dh/2,dw,dh,r);g.fill();g.shadowBlur=0;
     g.save();rr(g,-dw/2,-dh/2,dw,dh,r);g.clip();g.drawImage(el,-dw/2,-dh/2,dw,dh);g.restore();
     rr(g,-dw/2,-dh/2,dw,dh,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.35)';g.stroke()
-  }else if(v.kind==='ui'||v.kind==='fx'){
+  }else if(v.kind==='people'){drawPeopleVisual(g,w,h,v,P)}else if(v.kind==='ui'||v.kind==='fx'){
     drawScene(g,w,h,v,P,age)
   }else if(v.kind==='icon'){
     const col=HI(),im=iconImg(v.name,col);if(!im){g.restore();return}
@@ -580,12 +794,12 @@ $('gen').onclick=async()=>{
   try{
     const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
-    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
+    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
     pos=0;renderSegs();
     if(window.ClipzyIdeas){try{await window.ClipzyIdeas.startProject(prompt)}catch(storageError){console.warn('Сценарий создан, но не сохранён в папку «Идеи»:',storageError)}}
-    $('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();
+    $('result').scrollIntoView({behavior:'smooth'});loadLogos();loadPeople();placeMedia();
     if(CFG.fx!=='0'){const none=!S.segs.some(s=>s.ui||s.fx||s.icon);
       if(CFG.vis==='local'||d.visualsError||none){applyVisuals(localVisuals(S.segs));updateChips();compute();
         setVisNote(CFG.vis==='local'?'Визуальные элементы подобраны по тексту, без запроса к нейросети.':'Нейросеть не успела подобрать визуальные элементы ('+(/429|квот/i.test(d.visualsError||'')?'лимит ключа Gemini':'ошибка запроса')+'), поэтому я подобрал их по тексту. Кнопка «Подобрать нейросетью» повторит попытку.')}
