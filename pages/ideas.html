@@ -1,0 +1,19 @@
+<section class="screen" id="ideas">
+  <div class="wrap ideas-wrap">
+    <div class="page-header-mount" data-page-header="Идеи"></div>
+    <p class="ideas-intro">Твои проекты, загруженные материалы и темы будущих роликов — в одном месте.</p>
+    <div class="ideas-folder-grid" id="ideas-folders">
+      <button class="ideas-folder" data-folder="projects"><span class="ideas-folder-icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 9h18"/></svg></span><span class="ideas-folder-copy"><b>Проекты</b><small>Созданные сценарии и ролики</small></span><span class="ideas-count" id="ideas-count-projects">0</span></button>
+      <button class="ideas-folder" data-folder="photos"><span class="ideas-folder-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><span class="ideas-folder-copy"><b>Фото</b><small>Загруженные изображения</small></span><span class="ideas-count" id="ideas-count-photos">0</span></button>
+      <button class="ideas-folder" data-folder="videos"><span class="ideas-folder-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><span class="ideas-folder-copy"><b>Видео</b><small>Загруженные видеоролики</small></span><span class="ideas-count" id="ideas-count-videos">0</span></button>
+      <button class="ideas-folder" data-folder="gifs"><span class="ideas-folder-icon ideas-gif-mark">GIF</span><span class="ideas-folder-copy"><b>GIF</b><small>Анимированные изображения</small></span><span class="ideas-count" id="ideas-count-gifs">0</span></button>
+      <button class="ideas-folder" data-folder="topics"><span class="ideas-folder-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6"/></svg></span><span class="ideas-folder-copy"><b>Темы роликов</b><small>Идеи и темы для видео</small></span><span class="ideas-count" id="ideas-count-topics">0</span></button>
+    </div>
+    <section class="ideas-folder-view" id="ideas-folder-view" hidden>
+      <div class="ideas-folder-heading"><button class="ideas-back" id="ideas-back" type="button">← Папки</button><div><h3 id="ideas-folder-title">Проекты</h3><p id="ideas-folder-desc"></p></div></div>
+      <div class="ideas-toolbar"><input id="ideas-search" type="search" placeholder="Поиск в папке…" autocomplete="off"><button class="btn ghost sm" id="ideas-add-topic" type="button" hidden>+ Добавить тему</button></div>
+      <div class="ideas-items" id="ideas-items"></div>
+      <div class="ideas-empty" id="ideas-empty" hidden><span class="ideas-empty-symbol">✦</span><b id="ideas-empty-title">Пока пусто</b><p id="ideas-empty-text">Здесь появятся сохранённые материалы.</p></div>
+    </section>
+  </div>
+</section>

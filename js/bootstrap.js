@@ -23,14 +23,16 @@
   });
 
   try {
-    const [createPage, libraryPage, settingsPage] = await Promise.all([
+    const [createPage, libraryPage, settingsPage, newsPage, ideasPage] = await Promise.all([
       loadText('pages/create.html'),
       loadText('pages/library.html'),
-      loadText('pages/settings.html')
+      loadText('pages/settings.html'),
+      loadText('pages/news.html'),
+      loadText('pages/ideas.html')
     ]);
 
     document.getElementById('screens-root').innerHTML =
-      createPage + '\n' + libraryPage + '\n' + settingsPage;
+      createPage + '\n' + libraryPage + '\n' + settingsPage + '\n' + newsPage + '\n' + ideasPage;
 
     // Компоненты интерфейса монтируются до основного кода приложения.
     await loadScript('components/header.js');
@@ -44,6 +46,7 @@
       'js/core.js',
       'js/library/catalog.js',
       'js/video/engine.js',
+      'js/ideas.js',
       'js/library/gallery.js',
       'js/library/scenes.js',
       'js/settings.js',

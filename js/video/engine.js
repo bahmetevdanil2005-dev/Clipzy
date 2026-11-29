@@ -224,7 +224,7 @@ async function loadLogos(){
 function renderMedia(){
   $('mlist').innerHTML=S.media.map((m,i)=>{const pl=S.place.find(p=>p.m===m),si=pl?S.segs.indexOf(pl.sg):-1;
     const th=m.type==='video'?`<video src="${m.url}" muted playsinline></video>`:`<img src="${m.url}" alt="">`;
-    return `<div class="mrow" data-m="${i}"><div class="th">${th}</div><div class="mi"><b></b><small>${m.type==='video'?'видео':'фото'}</small>
+    return `<div class="mrow" data-m="${i}"><div class="th">${th}</div><div class="mi"><b></b><small>${m.type==='video'?'видео':m.type==='gif'?'GIF':'фото'}</small>
       <div class="two"><select data-f="seg"><option value="-1">не показывать</option>${S.segs.map((s,k)=>`<option value="${k}"${k===si?' selected':''}>реплика ${k+1}</option>`).join('')}</select>
       <select data-f="mode"><option value="card"${pl&&pl.mode==='card'?' selected':''}>Карточка</option><option value="full"${pl&&pl.mode==='full'?' selected':''}>На весь кадр</option></select></div></div>
       <button class="btn sm ghost" data-a="rmm">✕</button></div>`}).join('');
@@ -253,13 +253,15 @@ async function placeMedia(){
   renderMedia();compute()}
 $('madd').onclick=async()=>{
   showErr('');const f=$('mfile').files[0];if(!f){showErr('Выбери фото или видео.');return}
-  const type=f.type.startsWith('video')?'video':'image',url=URL.createObjectURL(f);let el;
+  const kind=f.type==='image/gif'?'gif':f.type.startsWith('video')?'video':'photo',type=kind==='video'?'video':kind==='gif'?'gif':'image',url=URL.createObjectURL(f);let el;
   try{
     if(type==='video'){el=document.createElement('video');el.muted=true;el.loop=true;el.playsInline=true;el.preload='auto';el.src=url;
       await new Promise((ok,no)=>{el.onloadeddata=ok;el.onerror=()=>no(new Error('браузер не открыл это видео'))})}
     else{el=new Image();el.src=url;await el.decode()}
   }catch(e){URL.revokeObjectURL(url);showErr('Не удалось добавить файл: '+e.message);return}
-  S.media.push({type,url,el,desc:$('mdesc').value.trim()||f.name,dur:type==='video'?el.duration:0});
+  const mediaItem={type,url,el,desc:$('mdesc').value.trim()||f.name,dur:type==='video'?el.duration:0,libraryId:null};
+  S.media.push(mediaItem);
+  if(window.ClipzyIdeas){try{mediaItem.libraryId=await window.ClipzyIdeas.saveUpload(f,{description:mediaItem.desc,duration:mediaItem.dur})}catch(storageError){console.warn('Не удалось сохранить медиа в библиотеку Clipzy:',storageError);$('mstat').textContent='Файл добавлен в текущий проект, но не сохранён в «Идеи»: '+storageError.message}}
   $('mfile').value='';$('mdesc').value='';renderMedia();placeMedia()};
 
 /* Появление логотипов и медиа в кадре */
@@ -555,7 +557,9 @@ $('vbtn').onclick=async()=>{const b=$('vbtn');b.disabled=true;b.textContent='П�
   b.disabled=false;b.textContent='Подобрать нейросетью'};
 $('vbtn2').onclick=()=>{applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Визуальные элементы подобраны по тексту, без запросов к нейросети.')};
 $('adOn').onchange=()=>{$('adBox').hidden=!$('adOn').checked};
-$('adLogo').onchange=async e=>{S.adImg=null;const f=e.target.files[0];if(!f)return;const img=new Image();img.src=URL.createObjectURL(f);
+$('adLogo').onchange=async e=>{S.adImg=null;const f=e.target.files[0];if(!f)return;
+  if(window.ClipzyIdeas)window.ClipzyIdeas.saveUpload(f,{description:'Логотип рекламы'}).catch(err=>console.warn('Не удалось сохранить логотип в «Идеи»:',err));
+  const img=new Image();img.src=URL.createObjectURL(f);
   try{await img.decode();S.adImg=img}catch(err){showErr('Не удалось открыть логотип. Попробуй PNG или JPG.')}};
 $('gen').onclick=async()=>{
   const prompt=$('prompt').value.trim();if(!prompt){showErr('Напиши, о чём должно быть видео.');return}
@@ -569,7 +573,9 @@ $('gen').onclick=async()=>{
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
-    pos=0;renderSegs();$('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();
+    pos=0;renderSegs();
+    if(window.ClipzyIdeas){try{await window.ClipzyIdeas.startProject(prompt)}catch(storageError){console.warn('Сценарий создан, но не сохранён в папку «Идеи»:',storageError)}}
+    $('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();
     if(CFG.fx!=='0'){const none=!S.segs.some(s=>s.ui||s.fx||s.icon);
       if(CFG.vis==='local'||d.visualsError||none){applyVisuals(localVisuals(S.segs));updateChips();compute();
         setVisNote(CFG.vis==='local'?'Визуальные элементы подобраны по тексту, без запроса к нейросети.':'Нейросеть не успела подобрать визуальные элементы ('+(/429|квот/i.test(d.visualsError||'')?'лимит ключа Gemini':'ошибка запроса')+'), поэтому я подобрал их по тексту. Кнопка «Подобрать нейросетью» повторит попытку.')}

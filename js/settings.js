@@ -7,7 +7,9 @@ function palette(img){
   const arr=Object.values(m).map(e=>({w:e.n*(e.s/e.n+.4),c:[e.r/e.n,e.g/e.n,e.b/e.n]})).sort((a,b)=>b.w-a.w),out=[];
   for(const e of arr){if(out.every(o=>Math.hypot(o[0]-e.c[0],o[1]-e.c[1],o[2]-e.c[2])>80))out.push(e.c);if(out.length>=5)break}
   return out.map(c=>{const mx=Math.max(...c),k=mx<190?190/mx:1;return rgb2hex(c.map(v=>Math.min(255,v*k)))})}
-$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  if(window.ClipzyIdeas)window.ClipzyIdeas.saveUpload(f,{description:'Фото для палитры'}).catch(err=>console.warn('Не удалось сохранить фото в «Идеи»:',err));
+  const img=new Image();
   img.onload=()=>{const p=palette(img);$('sw').innerHTML='';
     if(!p.length){$('swNote').textContent='На фото не нашлось ярких цветов, выбери акцент вручную.';return}
     p.forEach(h=>{const d=document.createElement('div');d.style.background=h;d.dataset.c=h;d.onclick=()=>setAcc(h);$('sw').appendChild(d)});
