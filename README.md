@@ -1,67 +1,75 @@
-# Clipzy — разложенная по файлам версия
+# Clipzy
 
-Проект разбит на отдельные HTML-компоненты, страницы, стили и JavaScript-файлы. Внутреннюю логику генерации, озвучки, предпросмотра, библиотеки и экспорта я сохранил из исходного файла; вынес её по назначению, не переписывая алгоритмы.
+**Текущая версия: 0.0.1**
 
-## Структура
+Clipzy — веб-приложение для создания коротких видео. Проект работает как статический сайт без сборщика: страницы и JavaScript-модули загружаются браузером напрямую.
+
+## Возможности версии 0.0.1
+
+- **Создание:** рабочая область редактора, генерация контента и экспорт видео.
+- **Библиотека:** фоны, анимации текста, иконки, элементы, UI-сцены, курсоры, а также пользовательские фото, видео и GIF.
+- **Идеи:** сохранение проектов и тем роликов.
+- **Настройки:** параметры приложения.
+- **Новости** и **Аналитика тем:** пока предусмотрены в интерфейсе как разделы для дальнейшего развития.
+
+## Структура проекта
 
 ```text
-clipzy_split/
-├── index.html
-├── components/
-│   ├── header.html
-│   ├── header.js
-│   ├── floating-island.html
-│   └── floating-island.js
-├── pages/
-│   ├── create.html
-│   ├── library.html
-│   └── settings.html
-├── styles/
-│   ├── app.css
-│   ├── header.css
-│   └── floating-island.css
-└── js/
-    ├── bootstrap.js
-    ├── core.js
-    ├── settings.js
-    ├── app-loop.js
-    ├── video/
-    │   └── engine.js
-    └── library/
-        ├── catalog.js
-        ├── gallery.js
-        └── scenes.js
+index.html
+components/
+  floating-island.html
+  floating-island.js
+  header.html
+  header.js
+pages/
+  create.html
+  ideas.html
+  library.html
+  news.html
+  settings.html
+styles/
+  app.css
+  floating-island.css
+  header.css
+  ideas.css
+  library-media.css
+js/
+  bootstrap.js
+  core.js
+  settings.js
+  app-loop.js
+  ideas.js
+  library/
+    catalog.js
+    gallery.js
+    media.js
+    scenes.js
+  video/
+    engine.js
+VERSION
+CHANGELOG.md
 ```
-
-## Что где менять
-
-- **Шапка:** `components/header.html`, `components/header.js`, `styles/header.css`.
-- **Плавающий остров:** `components/floating-island.html`, `components/floating-island.js`, `styles/floating-island.css`.
-- **Страница создания:** `pages/create.html`; её логика, рендер, Gemini TTS и экспорт — `js/video/engine.js`.
-- **Библиотека:** разметка — `pages/library.html`; каталог фонов и иконок — `js/library/catalog.js`; карточки/анимации и фильтры — `js/library/gallery.js`; HTML/CSS UI-сцен и курсоров — `js/library/scenes.js`.
-- **Настройки:** разметка — `pages/settings.html`; поведение — `js/settings.js`; сохранение и общие цвета — `js/core.js`.
-- **Общие стили:** `styles/app.css`.
-- **Порядок запуска и связи файлов:** `js/bootstrap.js`.
 
 ## Запуск
 
-Проект использует `fetch()` для загрузки HTML-фрагментов, поэтому открывай его через локальный HTTP-сервер или размещай на хостинге, а не через `file://`.
-
-Например, из папки `clipzy_split`:
+Для локального запуска нужен HTTP-сервер, поскольку приложение использует `fetch()` для загрузки HTML-фрагментов. Например:
 
 ```bash
 python -m http.server 8000
 ```
 
-Затем открой `http://localhost:8000`.
+Откройте `http://localhost:8000`. Также проект можно размещать на GitHub Pages.
+
+## Сохранение данных
+
+Проекты, темы и добавленные медиафайлы сохраняются в IndexedDB браузера. Данные привязаны к конкретному браузеру и адресу сайта: они не синхронизируются между устройствами автоматически. Очистка данных сайта в браузере может удалить эти сохранения.
 
 ## Внешние зависимости
 
-- Google Fonts загружаются из Google Fonts, как и в исходнике.
-- API Worker оставлен с исходным адресом в `js/core.js` / `js/video/engine.js` без изменения.
-- Кодек Mediabunny подгружается во время экспорта из CDN, как и в исходнике.
-- Работа генерации сценария и озвучки по-прежнему зависит от доступности исходного API Worker.
+- API Worker Cloudflare — для серверных функций генерации.
+- Google Fonts — для шрифтов.
+- Mediabunny CDN — для экспорта видео.
 
-## Важное про порядок скриптов
+## Версии
 
-`js/bootstrap.js` загружает файлы по очереди. Не меняй порядок подключения без проверки зависимостей: `core.js` → каталог → движок видео → интерфейс библиотеки → UI-сцены → настройки → главный цикл.
+Номер текущей версии хранится в файле `VERSION`, история изменений — в `CHANGELOG.md`. Снимок исходного кода версии 0.0.1 сохранён в ветке `release/0.0.1`.
