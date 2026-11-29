@@ -15,6 +15,17 @@ $('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;
     p.forEach(h=>{const d=document.createElement('div');d.style.background=h;d.dataset.c=h;d.onclick=()=>setAcc(h);$('sw').appendChild(d)});
     $('swNote').textContent='Нажми на цвет, и он станет акцентом фонов, подсветки слов и интерфейса.';setAcc(p[0]);URL.revokeObjectURL(img.src)};
   img.src=URL.createObjectURL(f)};
+/* Переключатель темы приложения */
+document.querySelectorAll('[data-theme-choice]').forEach(button=>{
+  button.addEventListener('click',()=>window.setClipzyTheme(button.dataset.themeChoice));
+});
+const updateColorValue=(id,output)=>{
+  const input=$(id),label=$(output);
+  if(input&&label)label.textContent=input.value.toUpperCase();
+};
+['acc','acc2','hi'].forEach(id=>{
+  $(id).addEventListener('input',()=>updateColorValue(id,id+'Value'));
+});
 /* Привязка настроек */
 FONTS.forEach(f=>{const o=document.createElement('option');o.textContent=f;$('font').appendChild(o)});
 VOICES.forEach(v=>{const o=document.createElement('option');o.textContent=v;$('voice').appendChild(o)});
@@ -27,8 +38,8 @@ $('anim').innerHTML='<option value="rand">Случайная, без повто�
 bind('anim','anim',syncAnim);syncAnim();
 bind('hiAuto','hiAuto',refreshHi);bind('icons','icons',compute);bind('fx','fx',compute);bind('vis','vis');bind('sfx','sfx',compute);bind('punch','punch');bind('hi','hi',refreshHi);bind('dim','dim',()=>{$('dimv').textContent=CFG.dim+'%'});$('dimv').textContent=CFG.dim+'%';refreshHi();
 $('acc').oninput=e=>setAcc(e.target.value);
-$('acc2').value=CFG.acc2;$('acc2').oninput=e=>{CFG.acc2=e.target.value;save();fontLoad()};
+$('acc2').value=CFG.acc2;$('acc2').oninput=e=>{CFG.acc2=e.target.value;updateColorValue('acc2','acc2Value');save();fontLoad()};
 $('sp').oninput=e=>{S.speed=+e.target.value;$('spv').textContent=S.speed.toFixed(2)+'×';compute()};
 $('gp').oninput=e=>{S.gap=+e.target.value;$('gpv').textContent=S.gap.toFixed(2)+' с';compute()};
-setAcc(CFG.acc);fontLoad();FONTS.forEach(f=>document.fonts.load(`800 40px "${f}"`,'Аа'));
+setAcc(CFG.acc);updateColorValue('acc2','acc2Value');updateColorValue('hi','hiValue');fontLoad();FONTS.forEach(f=>document.fonts.load(`800 40px "${f}"`,'Аа'));
 
