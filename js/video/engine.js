@@ -223,6 +223,7 @@ const ENTERS=['pop','slide-up','slide-left','slide-right','zoom','flip','blur'],
 const brandKey=b=>(b.domain||b.name||'').toLowerCase();
 const personKey=name=>String(name||'').trim().toLocaleLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const safeMediaUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&['commons.wikimedia.org','creativecommons.org','www.creativecommons.org'].includes(u.hostname)?u.href:''}catch(e){return ''}};
 const PERSON_STOP=new Set(['сегодня','например','представьте','возможно','однако','сейчас','именно','важно','поэтому','потом','далее','наконец','кстати','сначала','вдруг','вместе','также','просто','впрочем','смотрите','в','на','и','а','но','это','этот','эта','эти','он','она','они','мы','вы','я','его','ее','её','для','после','перед','когда','если','потому','ведь','так','вот']);
 function detectPeople(text){
   const found=[];
@@ -264,8 +265,11 @@ function updateChips(){
     }).join('');
     const people=(sg.people||[]).map((name,pi)=>{
       const p=S.people[personKey(name)],status=!p||p.state==='loading'?'ищу фото…':p.state==='ok'?'фото найдено':'фото не найдено';
-      const hint=p&&p.state==='ok'?[p.artist,p.license,p.source].filter(Boolean).join(' · '):(p&&p.err||'');
-      return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
+      const hint=p&&p.state==='ok'?[p.artist,p.license,p.source,p.licenseUrl].filter(Boolean).join(' · '):(p&&p.err||'');
+      const fileUrl=safeMediaUrl(p&&p.source),licenseUrl=safeMediaUrl(p&&p.licenseUrl);
+      const links=(fileUrl?'<a class="person-source" href="'+escapeHtml(fileUrl)+'" target="_blank" rel="noopener noreferrer">файл</a>':'')+
+        (licenseUrl?'<a class="person-source" href="'+escapeHtml(licenseUrl)+'" target="_blank" rel="noopener noreferrer">лицензия</a>':'');
+      return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+links+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
     }).join('');
     box.innerHTML=(sg.ad?'<span class="bchip ad-chip">реклама</span>':'')+
       (sg.icon&&!sg.ad?'<span class="bchip">иконка: '+escapeHtml(sg.icon)+'<button data-a="ri" aria-label="Убрать иконку">✕</button></span>':'')+brands+people;
@@ -288,6 +292,12 @@ const cleanMeta=value=>{
   return (box.textContent||box.innerText||'').replace(/\s+/g,' ').trim();
 };
 const wikiWords=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/ё/g,'е').match(/[\p{L}\d]+/gu)||[];
+function sameWikiWord(a,b){
+  if(a===b)return true;
+  if(!/^[а-яё]+$/i.test(a)||!/^[а-яё]+$/i.test(b))return false;
+  let i=0;while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
+  return i>=4&&Math.abs(a.length-b.length)<=3;
+}
 async function searchWikiPerson(name){
   const candidates=[];
   for(const lang of ['ru','en']){
@@ -300,7 +310,7 @@ async function searchWikiPerson(name){
       pages.forEach(page=>{
         const title=String(page.title||''),description=String(page.description||'');
         if(!title||!PERSON_DESCRIPTION.test(description)||/fictional|вымышленн|персонаж/i.test(description))return;
-        const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.includes(word)).length;
+        const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.some(candidate=>sameWikiWord(word,candidate))).length;
         if(nameWords.length>=2&&matches<2)return;
         if(nameWords.length===1&&matches<1)return;
         candidates.push({title,description,lang,key:page.key||title,thumbnail:page.thumbnail&&page.thumbnail.url||'',score:matches*3+(page.thumbnail?1:0)});
@@ -377,7 +387,7 @@ async function fetchPersonImage(article){
 function loadCorsImage(url){
   return new Promise((resolve,reject)=>{
     const image=new Image();
-    image.crossOrigin='anonymous';image.referrerPolicy='no-referrer';
+    image.crossOrigin='anonymous';
     image.onload=()=>resolve(image);
     image.onerror=()=>reject(new Error('Браузер не смог загрузить портрет из Wikimedia Commons'));
     image.src=url;
