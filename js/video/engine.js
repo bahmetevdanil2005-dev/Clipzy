@@ -39,7 +39,7 @@ function compute(){
   S.segs.forEach((sg,i)=>{
     if(!sg.people||!sg.people.length)return;
     sg.people.forEach(name=>{
-      const person=S.people[personKey(name)];
+      const person=S.people[personIdentityKey(name)];
       if(!person||person.state!=='ok')return;
       const fraction=spokenNameFraction(sg,name);
       if(fraction===null)return;
@@ -277,7 +277,7 @@ const brandKey=b=>{
 const personKey=name=>String(name||'').trim().toLocaleLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const safeMediaUrl=value=>{try{const u=new URL(String(value||''));return u.protocol==='https:'&&['commons.wikimedia.org','creativecommons.org','www.creativecommons.org'].includes(u.hostname)?u.href:''}catch(e){return ''}};
-const PERSON_STOP=new Set(['сегодня','например','представьте','возможно','однако','сейчас','именно','важно','поэтому','потом','далее','наконец','кстати','сначала','вдруг','вместе','также','просто','впрочем','смотрите','в','на','и','а','но','это','этот','эта','эти','он','она','они','мы','вы','я','его','ее','её','для','после','перед','когда','если','потому','ведь','так','вот']);
+const PERSON_STOP=new Set(['сегодня','например','представьте','возможно','однако','сейчас','именно','важно','поэтому','потом','далее','наконец','кстати','сначала','вдруг','вместе','также','просто','впрочем','смотрите','в','на','и','а','но','это','этот','эта','эти','он','она','они','мы','вы','я','его','ее','её','для','после','перед','когда','если','потому','ведь','так','вот','россия','россии','россию','россией','российский','российская','российское','изгнанник','изгнанника','изгнанный','основатель','основателя','создатель','создателя','основал','владелец','владельца','компания','компании','мессенджер','мессенджера','платформа','платформы','приложение','приложения','сервис','сервиса','популярный','известный','бывший','бывшая','предприниматель','предпринимателя','бизнесмен','миллиардер','президент','министр','директор','генеральный','телеграм','telegram','вконтакте','youtube','instagram','facebook','google','tiktok','сбер']);
 function spokenWordKey(word){
   return String(word||'').toLocaleLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'');
 }
@@ -297,6 +297,18 @@ function spokenNameFraction(sg,name){
     }
     globalOffset+=chunk.t1-chunk.t0;
   }
+  if(personIdentityKey(name)===personIdentityKey('Павел Дуров')){
+    const family=wanted[wanted.length-1];
+    for(const chunk of sg.chunks){
+      const words=chunk.words||[];
+      for(let i=0;i<words.length;i++){
+        if(!sameSpokenNameWord(family,spokenWordKey(words[i])))continue;
+        const before=words.slice(0,i).reduce((sum,word)=>sum+word.length+1,0);
+        const inChunk=words.reduce((sum,word)=>sum+word.length+1,0)||1;
+        return Math.max(0,Math.min(.995,chunk.t0+(before/inChunk)*(chunk.t1-chunk.t0)));
+      }
+    }
+  }
   return null;
 }
 function sameSpokenNameWord(a,b){
@@ -306,36 +318,64 @@ function sameSpokenNameWord(a,b){
   let i=0;while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
   return i>=3&&Math.abs(a.length-b.length)<=3;
 }
+function isBrandPersonToken(word){
+  const key=compactBrandText(word);
+  return BRAND_CATALOG.some(brand=>brand.aliases.some(alias=>alias.split(/[\s.]+/).some(part=>compactBrandText(part)===key)));
+}
+function normalizePersonCandidate(value){
+  let words=String(value||'').match(/[\p{L}]+(?:[-’'][\p{L}]+)?/gu)||[];
+  words=words.filter(word=>!PERSON_STOP.has(word.toLocaleLowerCase())&&!isBrandPersonToken(word));
+  while(words.length&&PERSON_STOP.has(words[0].toLocaleLowerCase()))words.shift();
+  while(words.length&&PERSON_STOP.has(words[words.length-1].toLocaleLowerCase()))words.pop();
+  if(words.length<2)return '';
+  if(words.length>2)words=[words[0],words[words.length-1]];
+  return canonicalRussianName(words.join(' '));
+}
+function candidateAppearsInText(text,name){
+  const wanted=String(name||'').split(/\s+/).map(spokenWordKey).filter(Boolean);
+  const words=(String(text||'').match(/[\p{L}\d]+/gu)||[]).map(spokenWordKey);
+  if(wanted.length<2)return false;
+  for(let i=0;i<words.length;i++){
+    if(!sameSpokenNameWord(wanted[0],words[i]))continue;
+    let at=i,matched=true;
+    for(let k=1;k<wanted.length;k++){
+      let next=-1;
+      for(let j=at+1;j<Math.min(words.length,at+4);j++){
+        if(sameSpokenNameWord(wanted[k],words[j])){next=j;break}
+      }
+      if(next<0){matched=false;break}
+      at=next;
+    }
+    if(matched)return true;
+  }
+  if(personIdentityKey(name)===personIdentityKey('Павел Дуров')&&words.some(word=>sameSpokenNameWord('дуров',word)))return true;
+  return false;
+}
 function detectPeople(text){
-  const found=[];
+  const found=[],value=String(text||'');
   const re=/[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?(?:\s+[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?){1,3}/gu;
-  for(const match of String(text||'').matchAll(re)){
-    let words=match[0].trim().split(/\s+/);
-    while(words.length&&PERSON_STOP.has(words[0].toLocaleLowerCase()))words.shift();
-    if(words.length<2)continue;
-    const variants=[words.slice(-3).join(' '),words.slice(-2).join(' ')];
-    variants.forEach(name=>{
-      const key=personKey(name);
-      if(name.split(/\s+/).length>=2&&!found.some(x=>personKey(x)===key))found.push(name);
-    });
+  for(const match of value.matchAll(re)){
+    const name=normalizePersonCandidate(match[0]);
+    if(name&&candidateAppearsInText(value,name)&&!found.some(x=>personIdentityKey(x)===personIdentityKey(name)))found.push(name);
   }
-  const singleRe=/[\p{Lu}][\p{Ll}]+/gu;
-  for(const match of String(text||'').matchAll(singleRe)){
-    const name=match[0],key=personKey(name);
-    if(PERSON_STOP.has(name.toLocaleLowerCase())||found.some(x=>personKey(x).split(' ').includes(key)))continue;
-    const before=String(text||'').slice(Math.max(0,match.index-18),match.index);
-    const after=String(text||'').slice(match.index+name.length,match.index+name.length+18);
-    const adjacent=/[\p{Lu}][\p{Ll}]+\s*$/u.test(before)||/^\s+[\p{Lu}][\p{Ll}]+/u.test(after);
-    if(!adjacent&&!found.some(x=>personKey(x)===key))found.push(name);
+  if(/(?:пав(?:е|ё)л[а-яё]*\s+дуров[а-яё]*|дуров[а-яё]*|pavel\s+durov)/iu.test(value)){
+    if(!found.some(x=>personIdentityKey(x)===personIdentityKey('Павел Дуров')))found.push('Павел Дуров');
   }
-  return found.slice(0,4);
+  return found.slice(0,2);
 }
 function segmentPeople(raw,text){
   const supplied=(Array.isArray(raw)?raw:raw?[raw]:[]).map(item=>{
     if(typeof item==='string')return item;
     return item&&typeof item==='object'?(item.name||item.fullName||item.person||''):'';
   }).filter(Boolean);
-  return [...new Map([...supplied,...detectPeople(text)].map(name=>[personKey(name),String(name).trim()])).values()].slice(0,4);
+  const unique=new Map();
+  [...supplied,...detectPeople(text)].forEach(rawName=>{
+    const name=normalizePersonCandidate(rawName);
+    if(!name||!candidateAppearsInText(text,name))return;
+    const key=personIdentityKey(name);
+    if(key&&!unique.has(key))unique.set(key,name);
+  });
+  return [...unique.values()].slice(0,2);
 }
 function detectBrands(text){
   const value=String(text||'');
@@ -354,13 +394,15 @@ function segmentBrands(raw,text){
 function updateChips(){
   document.querySelectorAll('#segs .seg').forEach(r=>{
     const sg=S.segs[+r.dataset.i],box=r.querySelector('.brands');if(!sg||!box)return;
+    sg.brands=segmentBrands(sg.brands,sg.text);
+    sg.people=segmentPeople(sg.people,sg.text);
     const brands=(sg.brands||[]).map((b,bi)=>{
       const l=S.logos[brandKey(b)],st=!l||l.state==='loading'?'⏳':l.state==='ok'?'✓':'логотип не найден';
       return '<span class="bchip" title="'+escapeHtml(l&&l.err||'')+'">'+escapeHtml(b.name)+' '+st+'<button data-a="rb" data-bi="'+bi+'" aria-label="Убрать логотип">✕</button></span>';
     }).join('');
     const people=(sg.people||[]).map((name,pi)=>{
-      const p=S.people[personKey(name)],status=!p||p.state==='loading'?'ищу фото…':p.state==='ok'?'фото найдено':'фото не найдено';
-      const hint=p&&p.state==='fail'?(p.err||'Не удалось найти фотографию'):'';
+      const p=S.people[personIdentityKey(name)],status=!p||p.state==='loading'?'ищу фото…':p.state==='ok'?'фото найдено':p.state==='lookup_error'?'поиск временно недоступен':'портрет не найден';
+      const hint=p&&(p.state==='fail'||p.state==='lookup_error')?(p.err||'Не удалось выполнить поиск'):'';
       return '<span class="bchip person-chip" title="'+escapeHtml(hint)+'">👤 '+escapeHtml(name)+' · '+status+'<button data-a="rppl" data-pi="'+pi+'" aria-label="Убрать человека">✕</button></span>';
     }).join('');
     box.innerHTML=(sg.ad?'<span class="bchip ad-chip">реклама</span>':'')+
@@ -536,6 +578,9 @@ function personSearchTerms(name){
   const canonical=canonicalRussianName(name);
   return [...new Set([String(name||'').trim(),canonical,transliterateRussian(canonical)].filter(Boolean))];
 }
+function personIdentityKey(name){
+  return transliterateRussian(canonicalRussianName(name)).toLocaleLowerCase().replace(/ё/g,'е').replace(/\\s+/g,' ').trim();
+}
 async function fetchJsonRetry(url,options={},attempts=3){
   let lastError;
   for(let attempt=0;attempt<attempts;attempt++){
@@ -555,26 +600,28 @@ async function searchWikiPerson(name){
   const candidates=[],terms=personSearchTerms(name);
   const ruTerms=[terms[0],terms[1]].filter(Boolean);
   const enTerms=[terms[2],terms[0]].filter(Boolean).filter(term=>/[a-z]/i.test(term));
+  let successfulQueries=0,failedQueries=0,lastError=null;
   for(const [lang,queries] of [['ru',ruTerms],['en',enTerms]]){
     for(const searchTerm of [...new Set(queries)]){
       try{
         const query=new URLSearchParams({q:searchTerm,limit:'6'});
         const data=await fetchJsonRetry('https://'+lang+'.wikipedia.org/w/rest.php/v1/search/page?'+query.toString(),{headers:{Accept:'application/json'}},2);
+        successfulQueries++;
         const pages=Array.isArray(data.pages)?data.pages:[];
         const nameWords=wikiWords(searchTerm);
         pages.forEach(page=>{
           const title=String(page.title||''),description=String(page.description||'');
           if(!title||!PERSON_DESCRIPTION.test(description)||/fictional|вымышленн|персонаж/i.test(description))return;
           const titleWords=wikiWords(title),matches=nameWords.filter(word=>titleWords.some(candidate=>sameWikiWord(word,candidate))).length;
-          if(nameWords.length>=2&&matches<2)return;
-          if(nameWords.length===1&&matches<1)return;
+          if(nameWords.length<2||matches<nameWords.length)return;
           const key=(lang+':'+(page.key||title)).toLowerCase();
           if(candidates.some(item=>item.key.toLowerCase()===key))return;
           candidates.push({title,description,lang,key:page.key||title,thumbnail:page.thumbnail&&page.thumbnail.url||'',aliases:terms,searchTerms:terms,score:matches*3+(page.thumbnail?1:0)+(lang==='en'?1:0)});
         });
-      }catch(error){console.warn('Wikipedia search failed:',lang,searchTerm,error)}
+      }catch(error){failedQueries++;lastError=error}
     }
   }
+  if(!candidates.length&&failedQueries)throw lastError||new Error('Wikipedia временно недоступна');
   candidates.sort((a,b)=>b.score-a.score);
   return candidates;
 }
@@ -707,29 +754,44 @@ function loadCorsImage(url){
   });
 }
 async function loadPeople(){
-  const todo=[];
-  S.segs.forEach(sg=>(sg.people||[]).forEach(name=>{
-    const key=personKey(name);
-    if(key&&(!S.people[key]||S.people[key].state==='fail')){
+  const todo=[],unique=new Map();
+  S.segs.forEach(sg=>{
+    sg.people=segmentPeople(sg.people,sg.text);
+    (sg.people||[]).forEach(name=>{
+      const key=personIdentityKey(name);
+      if(key&&!unique.has(key))unique.set(key,name);
+    });
+  });
+  unique.forEach((name,key)=>{
+    if(!S.people[key]||S.people[key].state==='fail'||S.people[key].state==='lookup_error'){
       delete S.people[key];
       S.people[key]={state:'loading',name};
       todo.push({key,name});
     }
-  }));
+  });
   updateChips();let next=0;
   const work=async()=>{
     while(next<todo.length){
       const item=todo[next++];
+      let verified=false;
       try{
         let found=null;
         const curated=await curatedPersonImage(item.name);
         if(curated){
+          verified=true;
           found={state:'ok',name:item.name,title:curated.title,description:'Портрет из Wikimedia Commons',
             articleUrl:curated.photo.source,img:curated.img,source:curated.photo.source,
             license:curated.photo.license,licenseUrl:curated.photo.licenseUrl,artist:curated.photo.artist};
         }
         if(!found){
           const articles=await searchWikiPerson(item.name);
+          if(!articles.length){
+            S.people[item.key]={state:'not_person',name:item.name};
+            S.segs.forEach(sg=>{sg.people=(sg.people||[]).filter(name=>personIdentityKey(name)!==item.key)});
+            updateChips();compute();
+            continue;
+          }
+          verified=true;
           for(const article of articles){
             try{
               const photo=await fetchPersonImage(article,item.name);
@@ -742,15 +804,16 @@ async function loadPeople(){
             }catch(error){console.warn('Person image candidate failed:',article.title,error)}
           }
         }
-        if(!found)throw new Error('Не нашёл подходящий портрет с открытой лицензией');
+        if(!found)throw new Error('Персона подтверждена, но подходящий портрет не найден');
         S.people[item.key]=found;
-      }catch(error){S.people[item.key]={state:'fail',name:item.name,err:error.message}}
+      }catch(error){
+        S.people[item.key]={state:verified?'fail':'lookup_error',name:item.name,err:error&&error.message||'Не удалось выполнить поиск'};
+      }
       updateChips();compute();
     }
   };
   await Promise.all([work(),work()]);
 }
-
 function renderMedia(){
   $('mlist').innerHTML=S.media.map((m,i)=>{const pl=S.place.find(p=>p.m===m),si=pl?S.segs.indexOf(pl.sg):-1;
     const th=m.type==='video'?`<video src="${m.url}" muted playsinline></video>`:`<img src="${m.url}" alt="">`;
