@@ -639,18 +639,5 @@ html[data-theme="light"] .ideas-media-preview,html[data-theme="light"] .library-
 html[data-theme="light"] .library-media-description,html[data-theme="light"] .library-media-meta{color:#6b6b72}
 html[data-theme="light"] .library-media-tag{background:rgba(0,0,0,.06);color:#333}
 
-/* Human portrait source and license links in segment chips */
+/* Portrait chips display status only; no source or license labels. */
 .person-chip{gap:5px}
-.person-source{
-  margin-left:3px;
-  color:inherit;
-  opacity:.72;
-  font-size:9px;
-  font-weight:700;
-  text-decoration:underline;
-  text-decoration-color:rgba(255,255,255,.35);
-  text-underline-offset:2px;
-  transition:opacity .2s ease;
-}
-.person-source:hover{opacity:1}
-html[data-theme="light"] .person-source{text-decoration-color:rgba(0,0,0,.32)}
