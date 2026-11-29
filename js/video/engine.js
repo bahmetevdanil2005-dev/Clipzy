@@ -360,19 +360,22 @@ function commonsMatchScore(page,articleTitle){
   return hits*4+portrait;
 }
 async function searchCommonsPortrait(article){
-  const query=new URLSearchParams({
-    action:'query',generator:'search',gsrsearch:'"'+article.title+'" portrait',
-    gsrnamespace:'6',gsrlimit:'10',prop:'imageinfo',iiprop:'url|extmetadata',
-    iiurlwidth:'720',format:'json',origin:'*'
-  });
-  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
-  if(!response.ok)throw new Error('Commons search HTTP '+response.status);
-  const data=await response.json(),pages=Object.values(data.query&&data.query.pages||{});
-  pages.sort((a,b)=>commonsMatchScore(b,article.title)-commonsMatchScore(a,article.title));
-  for(const page of pages){
-    if(commonsMatchScore(page,article.title)<6)continue;
-    const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
-    if(normalized&&normalized.thumb)return normalized;
+  const queries=['"'+article.title+'" portrait','"'+article.title+'"'];
+  for(const term of queries){
+    const query=new URLSearchParams({
+      action:'query',generator:'search',gsrsearch:term,
+      gsrnamespace:'6',gsrlimit:'10',prop:'imageinfo',iiprop:'url|extmetadata',
+      iiurlwidth:'720',format:'json',origin:'*'
+    });
+    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+query.toString());
+    if(!response.ok)continue;
+    const data=await response.json(),pages=Object.values(data.query&&data.query.pages||{});
+    pages.sort((a,b)=>commonsMatchScore(b,article.title)-commonsMatchScore(a,article.title));
+    for(const page of pages){
+      if(commonsMatchScore(page,article.title)<6)continue;
+      const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
+      if(normalized&&normalized.thumb)return normalized;
+    }
   }
   return null;
 }
