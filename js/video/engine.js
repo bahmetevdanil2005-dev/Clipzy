@@ -76,7 +76,7 @@ $('segs').addEventListener('input',e=>{
 $('segs').addEventListener('change',e=>{
   if(e.target.tagName!=='TEXTAREA')return;
   const i=+e.target.closest('.seg').dataset.i,sg=S.segs[i];
-  sg.people=segmentPeople(sg.people,sg.text);
+  sg.people=segmentPeople(sg.people,sg.text).filter(name=>S.people[personIdentityKey(name)]?.state!=='not_person');
   sg.brands=segmentBrands(sg.brands,sg.text);
   assetLoadPromise=Promise.allSettled([assetLoadPromise,loadPeople(),loadLogos()]);
 });
@@ -395,7 +395,7 @@ function updateChips(){
   document.querySelectorAll('#segs .seg').forEach(r=>{
     const sg=S.segs[+r.dataset.i],box=r.querySelector('.brands');if(!sg||!box)return;
     sg.brands=segmentBrands(sg.brands,sg.text);
-    sg.people=segmentPeople(sg.people,sg.text);
+    sg.people=segmentPeople(sg.people,sg.text).filter(name=>S.people[personIdentityKey(name)]?.state!=='not_person');
     const brands=(sg.brands||[]).map((b,bi)=>{
       const l=S.logos[brandKey(b)],st=!l||l.state==='loading'?'⏳':l.state==='ok'?'✓':'логотип не найден';
       return '<span class="bchip" title="'+escapeHtml(l&&l.err||'')+'">'+escapeHtml(b.name)+' '+st+'<button data-a="rb" data-bi="'+bi+'" aria-label="Убрать логотип">✕</button></span>';
@@ -579,7 +579,7 @@ function personSearchTerms(name){
   return [...new Set([String(name||'').trim(),canonical,transliterateRussian(canonical)].filter(Boolean))];
 }
 function personIdentityKey(name){
-  return transliterateRussian(canonicalRussianName(name)).toLocaleLowerCase().replace(/ё/g,'е').replace(/\\s+/g,' ').trim();
+  return transliterateRussian(canonicalRussianName(name)).toLocaleLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
 }
 async function fetchJsonRetry(url,options={},attempts=3){
   let lastError;
@@ -756,7 +756,7 @@ function loadCorsImage(url){
 async function loadPeople(){
   const todo=[],unique=new Map();
   S.segs.forEach(sg=>{
-    sg.people=segmentPeople(sg.people,sg.text);
+    sg.people=segmentPeople(sg.people,sg.text).filter(name=>S.people[personIdentityKey(name)]?.state!=='not_person');
     (sg.people||[]).forEach(name=>{
       const key=personIdentityKey(name);
       if(key&&!unique.has(key))unique.set(key,name);
@@ -1195,7 +1195,7 @@ $('gen').onclick=async()=>{
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
     const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
-    Object.keys(S.people).forEach(key=>{if(S.people[key]&&S.people[key].state==='fail')delete S.people[key]});
+    Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
