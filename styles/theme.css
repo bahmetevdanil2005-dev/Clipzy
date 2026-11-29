@@ -506,6 +506,7 @@ input[type=checkbox]{accent-color:#f4f4f5}
 }
 #adBox.ad-panel.is-open{max-height:720px;margin-top:12px;padding:17px;border-width:1px;opacity:1;transform:translateY(0);pointer-events:auto}
 .ad-toggle{
+  position:relative;
   display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;
   margin:16px 0 8px;padding:14px 16px;
   border:1px solid rgba(255,255,255,.1);border-radius:16px;
