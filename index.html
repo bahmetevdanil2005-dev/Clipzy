@@ -125,7 +125,7 @@ input[type=text]:focus{border-color:var(--pri)}
       <div class="ctl"><button class="btn sm" id="pp">▶</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0"><span id="tm" style="font-size:12px;color:var(--mut);min-width:68px;text-align:right">0:00</span></div>
     </div>
     <div class="chips" id="chips"></div>
-    <button class="btn ghost full" id="vbtn">Подобрать визуальные элементы заново</button>
+    <div class="two" style="gap:10px"><button class="btn ghost full" id="vbtn">Подобрать нейросетью</button><button class="btn ghost full" id="vbtn2">Подобрать по тексту</button></div>
     <p class="note" id="vnote"></p>
 
     <h4>Субтитры</h4>
@@ -219,6 +219,7 @@ input[type=text]:focus{border-color:var(--pri)}
   </div>
   <div class="two">
     <label class="field">Визуальные элементы<select id="fx"><option value="1">Авто (UI-сцены, графики, цифры)</option><option value="0">Выключены</option></select></label>
+    <label class="field">Кто подбирает визуалы<select id="vis"><option value="ai">Нейросеть (если не вышло, по тексту)</option><option value="local">Только по тексту (без запросов)</option></select></label>
     <label class="field">Звуковые эффекты<select id="sfx"><option value="1">Включены</option><option value="0">Выключены</option></select></label>
   </div>
   <div class="two">
@@ -245,7 +246,7 @@ document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{
 /* Настройки (хранятся в браузере) */
 const FONTS=['Montserrat','Inter','Oswald','Rubik','Playfair Display','Unbounded','Russo One'];
 const VOICES=['Kore','Puck','Charon','Fenrir','Aoede','Zephyr','Orus','Leda','Algenib','Sulafat'];
-const DEF={acc:'#00f0ff',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
+const DEF={acc:'#00f0ff',acc2:'#ffffff',font:'Montserrat',size:58,layout:'auto',anim:'rand',hiAuto:'1',hi:'#ffe14d',dim:'25',icons:'1',fx:'1',vis:'ai',sfx:'1',punch:'1',chunk:'2',bgmode:'3',look:'outline',upper:'1',karaoke:'1',tone:'Дерзкий',secs:'45',voice:'Kore'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('clipzy')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('clipzy',JSON.stringify(CFG))}catch(e){}};
@@ -998,6 +999,44 @@ async function api(path,body){
   let d;try{d=await r.json()}catch(e){throw new Error('Воркер вернул не JSON (код '+r.status+'). Нужен код из worker.js.')}
   if(!r.ok||d.error)throw new Error(d.error||('Ошибка '+r.status));return d}
 
+/* ── Подбор визуальных элементов по тексту: работает без запросов к Gemini (запасной вариант и режим «без квоты») ── */
+const LV={
+ ui:[['crypto',/биткоин|bitcoin|btc|крипт|бирж|трейд|токен|эфир|блокчейн|майнинг|акци[ийя]/i],['terminal',/терминал|консол|деплой|linux|bash|npm|командн[аоуы]/i],
+  ['code',/(^|[^а-яё])код([^а-яё]|$)|программ|разработ|python|скрипт|алгоритм|(^|[^а-яё])баг|github/i],['ai',/нейросет|искусственн|chatgpt|gpt|gemini|claude|ассистент|(^|[^а-яё])ии([^а-яё]|$)|чат-бот/i],
+  ['search',/поиск|гугл|google|яндекс|найти|найд[её]шь/i],['dashboard',/аналитик|статистик|метрик|показател|отч[её]т|kpi/i],['bank',/банк|платеж|платёж|перевод|кредит|вклад|сбер|тинькофф|зарплат|банковск/i],
+  ['prompt',/промпт|prompt/i],['feed',/тикток|tiktok|reels|рилс|shorts|соцсет|инстаграм|instagram|подписчик|лайк|ютуб|youtube|блогер/i],['editor',/монтаж|редактор|ролик|клип/i]],
+ alert:[[/взлом|хакер/i,'Это взлом!'],[/мошенн|обман|скам/i,'Это обман!'],[/утечк|слив/i,'Данные утекают!'],[/опасн|угроз|вирус|фишинг/i,'Опасность!'],[/осторожн|внимани/i,'Будь осторожен!'],[/риск|штраф|блокиров/i,'Это риск!']],
+ emoji:[[/деньг|доход|заработ|прибыл/i,'💰'],[/шок|невероят|удивит|внезапн/i,'😱'],[/огонь|горяч|взрыв|вирусн/i,'🔥'],[/успех|побед|лучш|топ/i,'🏆'],[/быстр|скорост|мгновенн/i,'⚡'],[/идея|придум|секрет/i,'💡'],[/ошибк|провал|потер/i,'❌'],[/защит|безопасн/i,'🛡️'],[/люд|друз|семь/i,'👥']],
+ icon:[[/впн|vpn|анонимн|приватн/i,'lock-keyhole'],[/безопасн|защит|надёжн|надежн/i,'shield-check'],[/интернет|сайт|сет[ьи]|онлайн/i,'globe'],[/wi-?fi|вайфай|роутер/i,'wifi'],[/политик|власт|депутат|государств|правительств/i,'landmark'],
+  [/выбор|голосован/i,'vote'],[/закон|суд|прав[оа]/i,'gavel'],[/нейросет|искусственн/i,'brain-circuit'],[/технолог|гаджет|процессор|чип/i,'cpu'],[/взлом|угроз|вирус/i,'bug'],[/биткоин|крипт|bitcoin/i,'bitcoin'],
+  [/данные|сервер|хранил/i,'server'],[/спутник|космос/i,'satellite'],[/ракет|запуск/i,'rocket'],[/пароль|ключ|шифр/i,'key-round'],[/слежк|наблюд|камер/i,'eye'],[/новост|сми/i,'newspaper'],[/почт|письм/i,'mail'],[/смартфон|телефон/i,'smartphone'],[/идея/i,'lightbulb'],[/общество|граждан/i,'users']]};
+function localVisuals(segs){
+  const n=segs.length,items=[],occ=new Set(),num=x=>parseFloat(String(x).replace(/\s/g,'').replace(',','.')),
+    label=(t,m)=>t.replace(m,'').replace(/\s+/g,' ').replace(/^[\s,.:;!—-]+|[\s,.:;!—-]+$/g,'').slice(0,60),cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
+  const build=(t,prev)=>{const c=[];let m;
+    if(m=t.match(/с\s+(\d[\d\s.,]*)\s*([^\s\d]{0,10}\s+)?до\s+(\d[\d\s.,]*)/i)){const a=num(m[1]),b=num(m[3]);if(isFinite(a)&&isFinite(b)&&a!==b)c.push(['bars',{fx:'bars',fxTitle:'Динамика',fxItems:['Было','Стало'],fxValues:[a,b]}])}
+    if(m=t.match(/(\d[\d\s]*[.,]?\d*)\s?(%|процент\w*)/i)){const v=m[1].replace(/\s+$/,'');const kind=prev==='stat'?'ring':'stat';c.push([kind,{fx:kind,fxTitle:v+'%',fxItems:[label(t,m[0])]}])}
+    else if(m=t.match(/(\d[\d\s]*[.,]?\d*)\s?(млрд|млн|тыс\.?|тысяч\w*|₽|руб\w*|\$|долл\w*|евро|€)/i)){const u=m[2].toLowerCase(),sfx=u==='млрд'||u==='млн'?u:/тыс/.test(u)?'тыс.':/руб|₽/.test(u)?'₽':/долл|\$/.test(u)?'$':'€';c.push(['stat',{fx:'stat',fxTitle:(m[1].trim()+' '+sfx).slice(0,14),fxItems:[label(t,m[0])]}])}
+    else if(m=t.match(/в\s+(\d+)\s+раз/i))c.push(['stat',{fx:'stat',fxTitle:'×'+m[1],fxItems:[label(t,m[0])]}]);
+    for(const [re,title] of LV.alert)if(re.test(t)){c.push(['alert',{fx:'alert',fxTitle:title}]);break}
+    for(const [name,re] of LV.ui)if(re.test(t)){const ttl={crypto:/эфир/i.test(t)&&!/биткоин|bitcoin|btc/i.test(t)?'ETH / USDT':'BTC / USDT',terminal:'npm run dev',code:'app.js',ai:'Объясни простыми словами',search:'как это работает',prompt:'Напиши пост про привычки'}[name]||'';c.push(['ui',{ui:name,fxTitle:ttl}]);break}
+    if(m=t.match(/([^,.!?:]{2,40}?)\s+(?:или|против|vs)\s+([^,.!?]{2,40})/i)){const L=m[1].trim().split(/\s+/).slice(-3).join(' '),R=m[2].trim().split(/\s+/).slice(0,3).join(' ');if(L&&R)c.push(['vs',{fx:'vs',fxItems:[cap(L),cap(R)]}])}
+    if(m=t.match(/:\s*([^:]+)$/)){const parts=m[1].split(/,|;| и /).map(x=>x.trim().replace(/[.!?]+$/,'')).filter(x=>x&&x.split(/\s+/).length<=5);if(parts.length>=3)c.push(['list',{fx:'list',fxItems:parts.slice(0,4)}])}
+    if(m=t.match(/[«"“](.{8,120}?)[»"”]/))c.push(['quote',{fx:'quote',fxTitle:m[1],fxItems:['']}]);
+    if(/\?\s*$/.test(t.trim()))c.push(['question',{fx:'question',fxTitle:t.trim().slice(0,70)}]);
+    return c};
+  const filler=(t,k)=>{for(const [re,name] of LV.icon)if(re.test(t)&&ICON_MAP[name])return{icon:name};
+    for(const [re,e] of LV.emoji)if(re.test(t))return{fx:'emoji',fxTitle:e};return {fx:'emoji',fxTitle:['🔥','💡','👀','⚡'][k%4]}};
+  const free=i=>i>=0&&i<n&&!segs[i].ad&&!(segs[i].brands&&segs[i].brands.length);
+  let last=-9,lastKind='';
+  segs.forEach((s,i)=>{if(!free(i)||occ.has(i))return;const t=String(s.text||''),c=build(t,lastKind);
+    if(i===0){const h=c.find(x=>x[0]==='alert'||x[0]==='question');if(h){items.push({i,...h[1]});occ.add(i);last=i;lastKind=h[0]}return}
+    if(i-last<2)return;const pick=c.find(x=>x[0]!==lastKind);if(!pick)return;
+    items.push({i,...pick[1]});occ.add(i);last=i;lastKind=pick[0];if(pick[0]==='ui'&&free(i+1)){occ.add(i+1);last=i+1}});
+  // добивка: если визуалов мало, добавляем иконки и эмодзи в свободные места (не подряд)
+  let k=0;if(items.length<Math.ceil(n*.35))for(let i=1;i<n;i++){if(!free(i)||occ.has(i)||occ.has(i-1)||occ.has(i+1))continue;items.push({i,...filler(String(segs[i].text||''),k++)});occ.add(i);if(items.length>=Math.ceil(n*.45))break}
+  return items}
+function setVisNote(msg){const e=$('vnote');if(e)e.textContent=msg}
 function applyVisuals(items){
   S.segs.forEach(s=>{s.icon='';s.ui='';s.fx='';s.fxTitle='';s.fxItems=[];s.fxValues=[]});
   items.forEach(it=>{const s=S.segs[it.i];if(!s)return;s.icon=ICON_MAP[it.icon]?it.icon:'';s.ui=UI[it.ui]?it.ui:'';s.fx=FX[it.fx]?it.fx:'';s.fxTitle=String(it.fxTitle||'').slice(0,140);
@@ -1005,8 +1044,9 @@ function applyVisuals(items){
 $('vbtn').onclick=async()=>{const b=$('vbtn');b.disabled=true;b.textContent='Подбираю…';showErr('');$('vnote').textContent='';
   try{const d=await api('/visuals',{segments:S.segs.map(s=>({text:s.text,ad:!!s.ad,brands:(s.brands||[]).map(x=>x.name)})),icons:CFG.icons==='0'?[]:ICON_NAMES});
     applyVisuals(d.items||[]);updateChips();compute();$('vnote').textContent='Визуальные элементы подобраны заново.'}
-  catch(e){showErr('Не удалось подобрать визуалы: '+e.message)}
-  b.disabled=false;b.textContent='Подобрать визуальные элементы заново'};
+  catch(e){applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Нейросеть недоступна ('+(/429|квот/i.test(e.message)?'лимит ключа Gemini':'ошибка запроса')+'), поэтому визуальные элементы подобраны по тексту.')}
+  b.disabled=false;b.textContent='Подобрать нейросетью'};
+$('vbtn2').onclick=()=>{applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Визуальные элементы подобраны по тексту, без запросов к нейросети.')};
 $('adOn').onchange=()=>{$('adBox').hidden=!$('adOn').checked};
 $('adLogo').onchange=async e=>{S.adImg=null;const f=e.target.files[0];if(!f)return;const img=new Image();img.src=URL.createObjectURL(f);
   try{await img.decode();S.adImg=img}catch(err){showErr('Не удалось открыть логотип. Попробуй PNG или JPG.')}};
@@ -1017,12 +1057,16 @@ $('gen').onclick=async()=>{
     if(!ad.name||!ad.idea){showErr('Для рекламы заполни название и идею.');return}}
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
-    const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'});
+    const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
-    pos=0;renderSegs();$('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();$('vnote').textContent=d.visualsError?'Сценарий готов, но визуальные элементы пока не подобраны ('+d.visualsError+'). Нажми «Подобрать визуальные элементы заново».':''
+    pos=0;renderSegs();$('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();
+    if(CFG.fx!=='0'){const none=!S.segs.some(s=>s.ui||s.fx||s.icon);
+      if(CFG.vis==='local'||d.visualsError||none){applyVisuals(localVisuals(S.segs));updateChips();compute();
+        setVisNote(CFG.vis==='local'?'Визуальные элементы подобраны по тексту, без запроса к нейросети.':'Нейросеть не успела подобрать визуальные элементы ('+(/429|квот/i.test(d.visualsError||'')?'лимит ключа Gemini':'ошибка запроса')+'), поэтому я подобрал их по тексту. Кнопка «Подобрать нейросетью» повторит попытку.')}
+      else setVisNote('')}
   }catch(e){showErr('Не удалось создать сценарий: '+e.message)}
   b.disabled=false;b.textContent='Создать сценарий'};
 
@@ -1270,7 +1314,7 @@ bind('font','font',fontLoad);bind('size','size',fontLoad);bind('layout','layout'
 bind('tone','tone');bind('secs','secs');bind('voice','voice');
 $('anim').innerHTML='<option value="rand">Случайная, без повторов</option>'+ANIMS.map((a,i)=>`<option value="${i}">${String(i+1).padStart(2,'0')} · ${a.n}</option>`).join('');
 bind('anim','anim',syncAnim);syncAnim();
-bind('hiAuto','hiAuto',refreshHi);bind('icons','icons',compute);bind('fx','fx',compute);bind('sfx','sfx',compute);bind('punch','punch');bind('hi','hi',refreshHi);bind('dim','dim',()=>{$('dimv').textContent=CFG.dim+'%'});$('dimv').textContent=CFG.dim+'%';refreshHi();
+bind('hiAuto','hiAuto',refreshHi);bind('icons','icons',compute);bind('fx','fx',compute);bind('vis','vis');bind('sfx','sfx',compute);bind('punch','punch');bind('hi','hi',refreshHi);bind('dim','dim',()=>{$('dimv').textContent=CFG.dim+'%'});$('dimv').textContent=CFG.dim+'%';refreshHi();
 $('acc').oninput=e=>setAcc(e.target.value);
 $('acc2').value=CFG.acc2;$('acc2').oninput=e=>{CFG.acc2=e.target.value;save();fontLoad()};
 $('sp').oninput=e=>{S.speed=+e.target.value;$('spv').textContent=S.speed.toFixed(2)+'×';compute()};
