@@ -23,14 +23,14 @@ function compute(){
     if(S.segs[i].ad&&!S.segs[i].vis){let j=i;while(j+1<S.segs.length&&S.segs[j+1].ad&&!S.segs[j+1].vis)j++;
       const v={kind:'logos',imgs:S.ad.img?[S.ad.img]:[],cta:S.ad.link||'',ctaAt:S.segs[j].start,mode:'card',enter:'pop',si:i,ei:j,zone:(zi++%2?'bottom':'top')};
       for(let k=i;k<=j;k++)S.segs[k].vis=v;i=j+1}else i++}}
-  S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
-    if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
   // Добавляем проверенные портреты людей на соответствующие реплики.
   S.segs.forEach((sg,i)=>{
     if(sg.vis||sg.ad)return;
     const persons=(sg.people||[]).map(name=>S.people[personKey(name)]).filter(p=>p&&p.state==='ok').slice(0,2);
     if(persons.length)sg.vis={kind:'people',persons,mode:'card',enter:LOGO_ENTER[(i+2)%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')};
   });
+  S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
+    if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
   if(CFG.fx!=='0')S.segs.forEach((sg,i)=>{if(sg.vis||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
     const name=kind==='ui'?sg.ui:sg.fx,nx=S.segs[i+1],ei=(SPAN[name]||1)>1&&nx&&!nx.vis&&!nx.ad&&(kind==='ui'||(!nx.ui&&!nx.fx&&!nx.icon))?i+1:i;   // UI-сцене нужно 3–4 секунды: она занимает и следующую реплику
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top')};
@@ -237,6 +237,15 @@ function detectPeople(text){
       if(name.split(/\s+/).length>=2&&!found.some(x=>personKey(x)===key))found.push(name);
     });
   }
+  const singleRe=/[\p{Lu}][\p{Ll}]+/gu;
+  for(const match of String(text||'').matchAll(singleRe)){
+    const name=match[0],key=personKey(name);
+    if(PERSON_STOP.has(name.toLocaleLowerCase())||found.some(x=>personKey(x).split(' ').includes(key)))continue;
+    const before=String(text||'').slice(Math.max(0,match.index-18),match.index);
+    const after=String(text||'').slice(match.index+name.length,match.index+name.length+18);
+    const adjacent=/[\p{Lu}][\p{Ll}]+\s*$/u.test(before)||/^\s+[\p{Lu}][\p{Ll}]+/u.test(after);
+    if(!adjacent&&!found.some(x=>personKey(x)===key))found.push(name);
+  }
   return found.slice(0,4);
 }
 function segmentPeople(raw,text){
@@ -273,7 +282,7 @@ async function loadLogos(){
 
 /* Поиск публичных персон: Wikipedia подтверждает биографическую статью,
    Wikimedia Commons возвращает изображение и метаданные открытой лицензии. */
-const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
+const PERSON_DESCRIPTION=/(?:предпринимател|бизнесмен|бизнесвумен|бизнес-магнат|business magnate|акт[её]р|актриса|певец|певица|музыкант|композитор|политик|президент|министр|король|королева|император|царь|спортсмен|футболист|баскетболист|теннисист|бокс[её]р|писатель|поэт|художник|уч[её]ный|изобретатель|инженер|журналист|ведущий|блогер|основатель|миллиардер|экономист|философ|режисс[её]р|модель|дизайнер|генерал|врач|astronaut|actor|actress|singer|rapper|musician|composer|politician|president|minister|king|queen|monarch|athlete|footballer|basketball player|tennis player|boxer|writer|poet|artist|scientist|inventor|engineer|journalist|presenter|blogger|founder|billionaire|economist|philosopher|director|model|designer|doctor|physician)/i;
 const cleanMeta=value=>{
   const box=document.createElement('div');box.innerHTML=String(value||'');
   return (box.textContent||box.innerText||'').replace(/\s+/g,' ').trim();
