@@ -125,6 +125,8 @@ input[type=text]:focus{border-color:var(--pri)}
       <div class="ctl"><button class="btn sm" id="pp">▶</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0"><span id="tm" style="font-size:12px;color:var(--mut);min-width:68px;text-align:right">0:00</span></div>
     </div>
     <div class="chips" id="chips"></div>
+    <button class="btn ghost full" id="vbtn">Подобрать визуальные элементы заново</button>
+    <p class="note" id="vnote"></p>
 
     <h4>Субтитры</h4>
     <div id="segs"></div>
@@ -753,7 +755,7 @@ $('madd').onclick=async()=>{
   $('mfile').value='';$('mdesc').value='';renderMedia();placeMedia()};
 
 /* Появление логотипов и медиа в кадре */
-function rr(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
+function rr(g,x,y,w,h,r){g.beginPath();r=Math.max(0,r||0);if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
 const natSize=el=>el.tagName==='VIDEO'?[el.videoWidth,el.videoHeight]:[el.naturalWidth,el.naturalHeight];
 function enterP(style,age,w,h){
   const eu=E1(Math.max(0,Math.min(1,age/.7))),eo=E2(Math.max(0,Math.min(1,age/.8))),P={a:eu,tx:0,ty:0,s:1,sx:1};
@@ -957,21 +959,29 @@ const vc=$('vc'),vg=vc.getContext('2d',{alpha:false});
 function curSeg(){let si=-1;S.segs.forEach((s,i)=>{if(pos>=s.start&&pos<s.start+s.dur+S.gap+.001)si=i});return si<0?(S.segs.length&&pos>=total?S.segs.length-1:0):si}
 // Фон меняется только на границе реплик: номер фона зависит от номера реплики
 function planBg(si){const k=+CFG.bgmode;return k?(S.bg+Math.floor(si/k))%BACKGROUNDS.length:S.bg}
+const seenErr=new Set();
+function reportErr(e,what){console.error(what,e);const m='Ошибка отрисовки ('+what+'): '+(e&&e.message||e)+'. Продолжаю без этого элемента.';
+  if(seenErr.has(m))return;seenErr.add(m);const el=$('err');el.textContent=m;el.style.display='block'}
+function safe(g,K,fn,what,obj){   // сбой одного элемента не должен останавливать весь кадр или весь ролик
+  try{fn();return true}catch(e){reportErr(e,what);if(obj)obj.broken=true;
+    try{g.canvas.width=g.canvas.width}catch(x){}   // сбрасывает и незакрытые clip/save внутри упавшей отрисовки
+    g.setTransform(K,0,0,K,0,0);g.globalAlpha=1;g.shadowBlur=0;g.fillStyle=BG;g.fillRect(0,0,VWd,VHt);return false}}
+window.addEventListener('error',e=>reportErr(e.error||e,'скрипт'));window.addEventListener('unhandledrejection',e=>reportErr(e.reason,'запрос'));
 function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масштаб (для экспорта в 720p/1080p), steps — сколько раз «шагнуть» фон за кадр
   const si=curSeg(),sg=S.segs[si],b=planBg(Math.max(0,si));
   if(!vidInst||b!==curBg){curBg=b;vidInst=BACKGROUNDS[b].create(VWd,VHt)}
   g.setTransform(K,0,0,K,0,0);g.globalAlpha=1;g.shadowBlur=0;
   const age0=sg?Math.max(0,pos-sg.start):9,punch=CFG.punch!=='0'?1+.045*Math.max(0,1-age0/.2):1;   // «удар» зумом в начале каждой фразы
   g.translate(VWd/2,VHt/2);g.scale(punch,punch);g.translate(-VWd/2,-VHt/2);
-  for(let k=0;k<steps;k++)vidInst.draw(g,T+k/60,VWd,VHt);
+  safe(g,K,()=>{for(let k=0;k<steps;k++)vidInst.draw(g,T+k/60,VWd,VHt)},'фон «'+BACKGROUNDS[curBg].name+'»');
   g.shadowBlur=0;g.globalAlpha=1;
   const v=sg&&sg.vis,full=v&&v.mode==='full'&&v.kind==='media';
   if(!full&&+CFG.dim>0){g.fillStyle='rgba(0,0,0,'+(CFG.dim/100)+')';g.fillRect(0,0,VWd,VHt)}   // затемнение фона для читаемости текста
   S.media.forEach(m=>{if(m.type==='video'&&(!v||v.m!==m)&&!m.el.paused)m.el.pause()});
-  if(v)drawVisual(g,VWd,VHt,v,pos);
+  if(v&&!v.broken)safe(g,K,()=>drawVisual(g,VWd,VHt,v,pos),'элемент «'+(v.name||v.kind)+'»',v);
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
-    drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone)}
+    safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone),'субтитры')}
   if(CFG.punch!=='0'&&sg&&si>0&&planBg(si)!==planBg(si-1)&&age0<.2){g.fillStyle=`rgba(255,255,255,${.38*(1-age0/.2)})`;g.fillRect(-20,-20,VWd+40,VHt+40)}   // вспышка при смене фона
   if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
 
@@ -988,6 +998,15 @@ async function api(path,body){
   let d;try{d=await r.json()}catch(e){throw new Error('Воркер вернул не JSON (код '+r.status+'). Нужен код из worker.js.')}
   if(!r.ok||d.error)throw new Error(d.error||('Ошибка '+r.status));return d}
 
+function applyVisuals(items){
+  S.segs.forEach(s=>{s.icon='';s.ui='';s.fx='';s.fxTitle='';s.fxItems=[];s.fxValues=[]});
+  items.forEach(it=>{const s=S.segs[it.i];if(!s)return;s.icon=ICON_MAP[it.icon]?it.icon:'';s.ui=UI[it.ui]?it.ui:'';s.fx=FX[it.fx]?it.fx:'';s.fxTitle=String(it.fxTitle||'').slice(0,140);
+    s.fxItems=(Array.isArray(it.fxItems)?it.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5);s.fxValues=(Array.isArray(it.fxValues)?it.fxValues:[]).map(Number).filter(isFinite).slice(0,10)})}
+$('vbtn').onclick=async()=>{const b=$('vbtn');b.disabled=true;b.textContent='Подбираю…';showErr('');$('vnote').textContent='';
+  try{const d=await api('/visuals',{segments:S.segs.map(s=>({text:s.text,ad:!!s.ad,brands:(s.brands||[]).map(x=>x.name)})),icons:CFG.icons==='0'?[]:ICON_NAMES});
+    applyVisuals(d.items||[]);updateChips();compute();$('vnote').textContent='Визуальные элементы подобраны заново.'}
+  catch(e){showErr('Не удалось подобрать визуалы: '+e.message)}
+  b.disabled=false;b.textContent='Подобрать визуальные элементы заново'};
 $('adOn').onchange=()=>{$('adBox').hidden=!$('adOn').checked};
 $('adLogo').onchange=async e=>{S.adImg=null;const f=e.target.files[0];if(!f)return;const img=new Image();img.src=URL.createObjectURL(f);
   try{await img.decode();S.adImg=img}catch(err){showErr('Не удалось открыть логотип. Попробуй PNG или JPG.')}};
@@ -1003,7 +1022,7 @@ $('gen').onclick=async()=>{
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:(Array.isArray(s.brands)?s.brands:[]).filter(b=>b&&b.name).slice(0,3)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
-    pos=0;renderSegs();$('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia()
+    pos=0;renderSegs();$('result').scrollIntoView({behavior:'smooth'});loadLogos();placeMedia();$('vnote').textContent=d.visualsError?'Сценарий готов, но визуальные элементы пока не подобраны ('+d.visualsError+'). Нажми «Подобрать визуальные элементы заново».':''
   }catch(e){showErr('Не удалось создать сценарий: '+e.message)}
   b.disabled=false;b.textContent='Создать сценарий'};
 
@@ -1261,7 +1280,7 @@ setAcc(CFG.acc);fontLoad();FONTS.forEach(f=>document.fonts.load(`800 40px "${f}"
 /* Главный цикл */
 let last=performance.now(),T=0;
 (function loop(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
+  try{const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
   if(playing&&AC){pos=AC.currentTime-t0;if(pos>=total&&!exporting){pos=total;pause()}if(!exporting)$('seek').value=pos}
   if(!offline&&(($('create').classList.contains('active')&&!$('result').hidden)||exporting))drawVideo(T);
   if($('library').classList.contains('active')){
@@ -1269,6 +1288,7 @@ let last=performance.now(),T=0;
       g.setTransform(240/VW,0,0,320/VH,0,0);g.globalAlpha=1;g.shadowBlur=0;c.inst.draw(g,T,VW,VH);g.shadowBlur=0}}
     else if(!$('agrid').hidden){for(const c of acards)if(c.visible)drawAnimCard(c,T)}
     else if(!$('elgrid').hidden){for(const c of elcards)if(c.visible)drawElCard(c,T)}}
+  }catch(e){reportErr(e,'главный цикл')}
   requestAnimationFrame(loop)})(performance.now());
 </script>
 </body>
