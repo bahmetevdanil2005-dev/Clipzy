@@ -8,7 +8,6 @@
     {key:'science',label:'Наука',topic:'SCIENCE'}
   ];
   const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0,ideaLoading:false,ideaSource:null};
-  const proxy='https://proxy.cors.dev/';
   const feedUrl=topic=>'https://news.google.com/rss/headlines/section/topic/'+topic+'?hl=ru&gl=US&ceid=US:ru';
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const plain=value=>{
@@ -82,24 +81,50 @@
     if(dot){dot.style.background=online?'#48d597':'#ff858e';dot.style.boxShadow=online?'0 0 12px rgba(72,213,151,.55)':'0 0 12px rgba(255,133,142,.45)'}
   };
   const fetchFeed=async feed=>{
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
-    try{
-      const response=await fetch(proxy+feedUrl(feed.topic),{signal:controller.signal,cache:'no-store',credentials:'omit'});
-      if(!response.ok)throw new Error(response.headers.get('X-Cors-Error')||'HTTP '+response.status);
-      const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
-      if(xml.querySelector('parsererror'))throw new Error('Получен некорректный RSS');
-      const entries=[...xml.querySelectorAll('item, entry')];
-      const items=entries.map(entry=>{
-        const text=selector=>entry.querySelector(selector)?.textContent?.trim()||'';
-        const linkNode=entry.querySelector('link[rel="alternate"]')||entry.querySelector('link');
-        const link=linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'';
-        return {
-          title:text('title'),link,pubDate:text('pubDate')||text('published')||text('updated'),
-          author:text('author')||text('creator'),description:text('description')||text('summary')||text('content')
-        };
-      });
-      return items.map(item=>normalize(item,feed)).filter(Boolean);
-    }finally{clearTimeout(timeout)}
+    const rss=feedUrl(feed.topic);
+    const attempts=[
+      async()=>{
+        const response=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(rss)+'&count=35',{cache:'no-store'});
+        if(!response.ok)throw new Error('RSS2JSON HTTP '+response.status);
+        const data=await response.json();
+        if(data.status!=='ok'||!Array.isArray(data.items))throw new Error(data.message||'RSS2JSON не вернул новости');
+        return data.items.map(item=>normalize(item,feed)).filter(Boolean);
+      },
+      async()=>{
+        const response=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(rss),{cache:'no-store'});
+        if(!response.ok)throw new Error('AllOrigins HTTP '+response.status);
+        return parseRss(await response.text(),feed);
+      },
+      async()=>{
+        const response=await fetch('https://corsproxy.io/?url='+encodeURIComponent(rss),{cache:'no-store'});
+        if(!response.ok)throw new Error('CORS proxy HTTP '+response.status);
+        return parseRss(await response.text(),feed);
+      }
+    ];
+    let lastError;
+    for(const attempt of attempts){
+      try{
+        const items=await attempt();
+        if(items.length)return items;
+        throw new Error('Лента не содержит свежих публикаций');
+      }catch(error){lastError=error}
+    }
+    throw lastError||new Error('Не удалось получить RSS');
+  };
+  const parseRss=(source,feed)=>{
+    const xml=new DOMParser().parseFromString(source,'application/xml');
+    if(xml.querySelector('parsererror'))throw new Error('Некорректный RSS/XML');
+    return [...xml.querySelectorAll('item, entry')].map(entry=>{
+      const text=selector=>entry.querySelector(selector)?.textContent?.trim()||'';
+      const linkNode=entry.querySelector('link[rel="alternate"]')||entry.querySelector('link');
+      return {
+        title:text('title'),
+        link:linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'',
+        pubDate:text('pubDate')||text('published')||text('updated'),
+        author:text('author')||text('creator'),
+        description:text('description')||text('summary')||text('content')
+      };
+    }).map(item=>normalize(item,feed)).filter(Boolean);
   };
   const refresh=async()=>{
     if(state.loading)return;
@@ -146,7 +171,7 @@
       'Свежие публикации:\n'+(context||'Свежих публикаций пока нет. Предложи актуальный угол в выбранной категории, не выдумывая факты.'),
       'Требования: тема должна вызывать любопытство с первых слов, иметь конкретный объект/событие и понятный конфликт, неожиданность или масштаб. Не повторяй заголовок новости дословно — найди более интригующий, но честный угол. Не выдавай слухи за факты.',
       'Дополнительно напиши краткую концепцию подачи: 2–3 предложения, как раскрыть эту новость интересно для зрителя, с какого неожиданного факта или контраста начать, на чём сделать акцент и почему зрителю захочется досмотреть ролик. Это описание идеи, НЕ сценарий.',
-      'Верни строго JSON-объект без Markdown и без текста вокруг: {"topic":"короткое название темы, максимум 15 слов","description":"2–3 коротких предложения о том, как интересно подать новость"}. Не добавляй сценарий, реплики диктора, таймкоды, полный план или несколько вариантов.'
+      'Верни строго JSON-объект без Markdown и без текста вокруг: {"topic":"короткое название темы, максимум 15 слов","description":"2–3 коротких предложения о том, как интересно подать новость"}. В description дай именно концепцию подачи, а не реплики диктора. Не добавляй сценарий, таймкоды, полный план или несколько вариантов.'
     ].join('\n\n');
     try{
       const response=await fetch('https://video-radar-api.bahmetevdanil2005.workers.dev/script',{
@@ -156,7 +181,7 @@
       let data={};try{data=await response.json()}catch(error){throw new Error('ИИ вернул некорректный ответ')}
       if(!response.ok||data.error)throw new Error(data.error||'Не удалось получить идею от ИИ');
       let payload=data;
-      const raw=String(data.result||data.output||data.text||data.script||'').trim();
+      const raw=String(data.result||data.output||data.text||data.script||data.content||'').trim();
       if(!payload.topic&&raw){
         const json=raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'');
         try{payload=JSON.parse(json)}catch(error){
@@ -168,7 +193,9 @@
       }
       let idea=String(payload.topic||payload.idea||payload.title||'').trim();
       idea=idea.replace(/^["«]|["»]$/g,'').replace(/^(?:тема(?: ролика)?|идея(?: ролика)?)\s*[:—-]\s*/i,'').trim();
-      const description=String(payload.description||payload.approach||payload.concept||payload.presentation||'').trim();
+      const segmentDescription=Array.isArray(data.segments)?data.segments.map(segment=>String(segment?.text||'').trim()).filter(Boolean).join(' '):'';
+      const description=String(payload.description||payload.approach||payload.concept||payload.presentation||data.description||segmentDescription||'').trim();
+
       if(!idea)throw new Error('ИИ не вернул название темы. Попробуй ещё раз.');
       const result=$('news-idea-result');
       result.innerHTML='<small>✦ ИДЕЯ CLIPZY AI · '+escapeHtml(source?'ПО ВЫБРАННОЙ НОВОСТИ':category.toLocaleUpperCase('ru'))+'</small><strong>'+escapeHtml(idea)+'</strong>'+(description?'<div class="news-idea-description"><span>КАК ПОДАТЬ ВИДЕО</span><p>'+escapeHtml(description)+'</p></div>':'')+'<div class="news-idea-result-actions"><button type="button" class="news-idea-copy" id="news-idea-copy">Скопировать тему и описание</button></div>';
