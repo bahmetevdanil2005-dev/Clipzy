@@ -65,6 +65,15 @@ function compute(){
       si:targetIndex,ei:targetIndex,zone:(zi++%2?'bottom':'top'),startAt,endAt:Math.min(total,startAt+1.7)});
     shownPromptPeople.add(key);
   });
+  S.promptGuides.filter(guide=>guide.type==='brand').forEach((guide,index)=>{
+    const logo=S.logos[brandKey(guide.brand)];
+    if(!logo||logo.state!=='ok')return;
+    const targetIndex=findPromptGuideSegment(guide,S.segs,index),sg=S.segs[targetIndex];
+    if(!sg)return;
+    const startAt=sg.start+Math.min(.18,sg.dur*.08);
+    S.peopleVisuals.push({kind:'logos',imgs:[logo.img],mode:'card',enter:LOGO_ENTER[(targetIndex+index)%LOGO_ENTER.length],
+      si:targetIndex,ei:targetIndex,zone:(zi++%2?'bottom':'top'),startAt,endAt:Math.min(total,startAt+1.8)});
+  });
   S.peopleVisuals.sort((a,b)=>a.startAt-b.startAt);
   S.peopleVisuals.forEach((visual,i)=>{
     const next=S.peopleVisuals[i+1];
