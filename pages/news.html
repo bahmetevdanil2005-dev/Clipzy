@@ -1,12 +1,25 @@
 <section class="screen" id="news">
-  <div class="wrap ideas-wrap">
+  <div class="wrap ideas-wrap news-wrap">
     <div class="page-header-mount" data-page-header="Новости"></div>
-    <div class="ideas-news-placeholder">
-      <div class="ideas-news-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div>
-      <span class="ideas-kicker">CLIPZY · NEWS</span>
-      <h3>Новости скоро появятся</h3>
-      <p>Здесь будут обновления Clipzy, новые возможности и важные объявления. Пока раздел находится в разработке.</p>
-      <span class="ideas-status">Скоро</span>
+    <div class="news-intro-row">
+      <div><p class="news-intro">Радар важных событий со всего мира. Только реальные публикации СМИ — без придуманных сводок.</p><div class="news-live"><i></i><span id="news-status">Подключаем новостные ленты…</span><span id="news-updated"></span></div></div>
+      <button class="news-refresh" id="news-refresh" type="button" aria-label="Обновить новости">↻ <span>Обновить</span></button>
     </div>
+    <div class="news-hero"><div><span class="news-eyebrow">CLIPZY · WORLD RADAR</span><h3>Что происходит в мире</h3><p>Технологии · бизнес · громкие события · открытия</p></div><div class="news-hero-pulse"><span></span><b>LIVE</b></div></div>
+    <div class="news-toolbar">
+      <div class="news-tabs" id="news-tabs" role="tablist" aria-label="Категории новостей">
+        <button class="active" data-news-filter="all" type="button">Все</button>
+        <button data-news-filter="world" type="button">Мир</button>
+        <button data-news-filter="technology" type="button">Технологии</button>
+        <button data-news-filter="business" type="button">Бизнес</button>
+        <button data-news-filter="science" type="button">Наука</button>
+      </div>
+      <label class="news-search"><span>⌕</span><input id="news-search" type="search" placeholder="Найти событие…" autocomplete="off"></label>
+    </div>
+    <div class="news-featured" id="news-featured"></div>
+    <div class="news-section-head"><div><span class="news-section-kicker">LATEST SIGNALS</span><h3>Лента событий</h3></div><span id="news-count" class="news-count">—</span></div>
+    <div class="news-list" id="news-list"></div>
+    <div class="news-empty" id="news-empty" hidden><b>Пока нет доступных новостей</b><p>Попробуй обновить ленту чуть позже. Источники временно могут не отвечать.</p><button class="news-refresh" type="button" data-news-retry>Повторить загрузку</button></div>
+    <p class="news-footnote">Лента собирается из Google News RSS и обновляется примерно раз в 3 минуты. Время публикации указано по данным источника. Срочность — автоматическая оценка Clipzy, а не редакционный факт.</p>
   </div>
 </section>
