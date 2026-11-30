@@ -1434,6 +1434,67 @@ $('gen').onclick=async()=>{
   }catch(e){showErr('Не удалось создать сценарий: '+e.message)}
   b.disabled=false;b.textContent='Создать сценарий'};
 
+
+/* AI-редактирование уже созданного видео */
+$('aiEditApply').onclick=async()=>{
+  const instruction=$('aiEditPrompt').value.trim();
+  if(!instruction){$('aiEditNote').textContent='Сначала опиши, что нужно изменить.';return}
+  if(!S.segs.length)return;
+  const btn=$('aiEditApply'),note=$('aiEditNote');
+  btn.disabled=true;btn.textContent='Вношу правки…';note.textContent='Нейросеть редактирует сценарий. Текущая версия останется, если запрос завершится ошибкой.';
+  pause();
+  const previous=S.segs.map(sg=>({text:sg.text,rate:sg.rate,buf:sg.buf}));
+  const context=S.segs.map((sg,i)=>({
+    n:i+1,text:sg.text,ad:!!sg.ad,ui:sg.ui||'',fx:sg.fx||'',
+    fxTitle:sg.fxTitle||'',fxItems:sg.fxItems||[],fxValues:sg.fxValues||[],
+    icon:sg.icon||'',brands:(sg.brands||[]),people:(sg.people||[])
+  }));
+  const request=[
+    'Ты редактируешь уже существующий сценарий короткого видео по просьбе пользователя.',
+    'Верни полностью обновлённый сценарий в том же JSON-формате, что и при создании: title, background, segments.',
+    'Сохрани всё, что пользователь не просил менять. Внеси все перечисленные правки, не ограничивайся советами.',
+    'Не добавляй пояснений вне JSON. Сохраняй факты и смысл исходного материала, не выдумывай факты.',
+    'Текущая версия сценария: '+JSON.stringify({title:S.title,segments:context}),
+    'Новые правки пользователя: '+instruction
+  ].join('\n\n');
+  try{
+    const d=await api('/script',{
+      prompt:request,tone:CFG.tone,seconds:+CFG.secs,
+      bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),
+      ad:S.ad?{name:S.ad.name,idea:S.ad.idea,link:S.ad.link}:null,
+      icons:CFG.icons==='0'?[]:ICON_NAMES,
+      visuals:CFG.fx!=='0'&&CFG.vis!=='local'
+    });
+    if(!Array.isArray(d.segments)||!d.segments.length)throw new Error('Нейросеть не вернула обновлённые реплики.');
+    const next=d.segments.map((x,i)=>{
+      const text=String(x.text||'').trim();
+      const old=previous.find(v=>v.text.trim()===text);
+      return {text,rate:old?old.rate:1,buf:old?old.buf:null,
+        ad:!!(S.ad&&x.ad),icon:ICON_MAP[x.icon]?x.icon:'',
+        ui:UI[x.ui]?x.ui:'',fx:FX[x.fx]?x.fx:'',
+        fxTitle:String(x.fxTitle||'').slice(0,140),
+        fxItems:(Array.isArray(x.fxItems)?x.fxItems:[]).map(v=>String(v).slice(0,60)).slice(0,5),
+        fxValues:(Array.isArray(x.fxValues)?x.fxValues:[]).map(Number).filter(Number.isFinite).slice(0,10),
+        brands:segmentBrands(x.brands,text),people:segmentPeople(x.people,text)};
+    });
+    S.segs=next;S.title=String(d.title||S.title);S.place=[];S.hasTTS=next.some(x=>!!x.buf);
+    animSeq.length=0;$('vtitle').textContent=S.title;
+    const bi=AVAILABLE_BG_INDICES.find(i=>BACKGROUNDS[i].name===d.background);
+    if(bi!==undefined)selectBg(bi);
+    renderSegs();pos=0;
+    assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);
+    await assetLoadPromise;
+    if(CFG.fx!=='0'&&(CFG.vis==='local'||d.visualsError||!next.some(x=>x.ui||x.fx||x.icon))){
+      applyVisuals(localVisuals(S.segs));updateChips();compute();
+    }else{updateChips();compute()}
+    placeMedia();
+    if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
+    note.textContent='Правки применены. Изменённые реплики нужно озвучить заново; неизменённые сохранили прежнюю озвучку.';
+    $('aiEditPrompt').value='';
+  }catch(e){note.textContent='Не удалось применить правки: '+e.message}
+  finally{btn.disabled=false;btn.textContent='Применить правки'}
+};
+
 /* Озвучка: ВЕСЬ сценарий одним запросом, затем нарезка на реплики по паузам */
 function decodePCM(b64){
   const bin=atob(b64),n=bin.length>>1,f=new Float32Array(n);
