@@ -1301,12 +1301,26 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   if(CFG.punch!=='0'&&sg&&si>0&&planBg(si)!==planBg(si-1)&&age0<.2){g.fillStyle=`rgba(255,255,255,${.38*(1-age0/.2)})`;g.fillRect(-20,-20,VWd+40,VHt+40)}   // вспышка при смене фона
   if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
 
-/* Выбор фона */
+/* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
+const LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
+const hiddenLibraryItems=new Set(JSON.parse(localStorage.getItem(LIB_HIDDEN_KEY)||'[]'));
 function selectBg(i){S.bg=i;curBg=-1;
-  document.querySelectorAll('.chip').forEach((c,k)=>c.classList.toggle('on',k===i));
-  document.querySelectorAll('#grid .card').forEach((c,k)=>c.classList.toggle('sel',k===i));
+  document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
+  document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
-BACKGROUNDS.forEach((b,i)=>{const c=document.createElement('div');c.className='chip';c.textContent=b.name;c.onclick=()=>selectBg(i);$('chips').appendChild(c)});
+BACKGROUNDS.forEach((b,i)=>{
+  const id='bg:'+i;if(hiddenLibraryItems.has(id))return;
+  const c=document.createElement('div');c.className='chip';c.dataset.bgIndex=String(i);
+  const name=document.createElement('span');name.textContent=b.name;
+  const del=document.createElement('button');del.type='button';del.className='library-chip-delete';del.title='Удалить фон';del.setAttribute('aria-label','Удалить фон');
+  del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
+  del.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!confirm('Удалить этот фон из библиотеки и списка выбора?'))return;
+    hiddenLibraryItems.add(id);localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
+    const wasSelected=Number(c.dataset.bgIndex)===S.bg;c.remove();
+    if(wasSelected){const next=document.querySelector('#chips .chip');if(next)selectBg(Number(next.dataset.bgIndex))}
+  });
+  c.append(name,del);c.onclick=()=>selectBg(i);$('chips').appendChild(c)
+});
 
 /* Gemini через Worker */
 async function api(path,body,options={}){
