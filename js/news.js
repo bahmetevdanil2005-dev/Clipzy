@@ -7,7 +7,7 @@
     {key:'business',label:'Бизнес',topic:'BUSINESS'},
     {key:'science',label:'Наука',topic:'SCIENCE'}
   ];
-  const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0};
+  const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0,ideaLoading:false,ideaSource:null};
   const proxy='https://proxy.cors.dev/';
   const feedUrl=topic=>'https://news.google.com/rss/headlines/section/topic/'+topic+'?hl=ru&gl=US&ceid=US:ru';
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -72,7 +72,7 @@
     const lead=items.find(item=>item.score>=10);
     featured.innerHTML=lead?'<article class="news-feature-card"><div class="news-feature-top"><span class="news-feature-tag">ГЛАВНОЕ</span><small>'+escapeHtml(lead.categoryLabel)+' · '+escapeHtml(timeLabel(lead.date))+'</small></div><h3>'+escapeHtml(lead.title)+'</h3><p>'+escapeHtml(lead.description||'Открой публикацию, чтобы прочитать подробности у первоисточника.')+'</p><a href="'+escapeHtml(lead.link)+'" target="_blank" rel="noopener noreferrer">Читать у источника ↗</a></article>':'';
     const rest=items.filter(item=>item!==lead);
-    list.innerHTML=rest.slice(0,60).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a></div></article>').join('');
+    list.innerHTML=rest.slice(0,60).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="news-item-actions"><a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a><button type="button" class="news-idea-copy" data-news-idea="'+escapeHtml(item.key)+'">Идея ролика по новости</button></div></div></article>').join('');
     empty.hidden=items.length>0;
     if(!items.length){featured.innerHTML='';list.innerHTML=''}
   };
@@ -125,6 +125,48 @@
     if(failed===feeds.length&&!state.items.length)$('news-status').textContent='Не удалось подключиться к новостным лентам';
     button.disabled=false;button.classList.remove('is-loading');state.loading=false;
   };
+  const ideaCategory=()=>feeds.find(feed=>feed.key===state.filter)?.label||'Главные мировые события';
+  const showIdeaError=message=>{
+    const error=$('news-idea-error');error.textContent=message;error.hidden=!message;
+  };
+  const generateIdea=async(source=null)=>{
+    if(state.ideaLoading)return;
+    state.ideaLoading=true;state.ideaSource=source;
+    const button=$('news-idea-generate');button.disabled=true;
+    button.innerHTML='<span>✦</span> Ищу интересный ракурс…';
+    $('news-idea-result').hidden=true;showIdeaError('');
+    const category=ideaCategory();
+    const context=(source?[source]:state.items.filter(item=>state.filter==='all'||item.category===state.filter).slice(0,12))
+      .map((item,index)=>(index+1)+'. '+item.title+' [Источник: '+item.source+'; '+timeLabel(item.date)+']'+(item.description?' — '+item.description.slice(0,240):''))
+      .join('\n');
+    const prompt=[
+      'Ты — редактор вирусного научно-популярного и новостного видеоканала. Твоя задача — предложить ОДНУ сильную тему для короткого ролика на основе свежих новостей.',
+      'Выбранная категория: '+category+'.',
+      source?'Пользователь выбрал конкретную новость: '+source.title+'. Используй именно её как основу.':'Выбери самую перспективную и обсуждаемую историю из свежих новостей этой категории.',
+      'Свежие публикации:\n'+(context||'Свежих публикаций пока нет. Предложи актуальный угол в выбранной категории, не выдумывая факты.'),
+      'Требования: тема должна вызывать любопытство с первых слов, иметь конкретный объект/событие и понятный конфликт, неожиданность или масштаб. Не повторяй заголовок новости дословно — найди более интригующий, но честный угол. Не выдавай слухи за факты.',
+      'Верни только короткое название темы ролика (одна фраза, максимум 15 слов). НЕ пиши сценарий, план, структуру, хук, описание, пояснения, списки или несколько вариантов. Никакого текста кроме названия темы.'
+    ].join('\n\n');
+    try{
+      const response=await fetch('https://video-radar-api.bahmetevdanil2005.workers.dev/script',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({prompt,tone:'energetic',seconds:15,bgs:[],ad:null,icons:[],visuals:false})
+      });
+      let data={};try{data=await response.json()}catch(error){throw new Error('ИИ вернул некорректный ответ')}
+      if(!response.ok||data.error)throw new Error(data.error||'Не удалось получить идею от ИИ');
+      let idea=String(data.topic||data.idea||data.title||'').trim();
+      idea=idea.replace(/^["«]|["»]$/g,'').replace(/^(?:тема(?: ролика)?|идея(?: ролика)?)\s*[:—-]\s*/i,'').trim();
+      if(!idea)throw new Error('ИИ не вернул название темы. Попробуй ещё раз.');
+      const result=$('news-idea-result');
+      result.innerHTML='<small>✦ ИДЕЯ CLIPZY AI · '+escapeHtml(source?'ПО ВЫБРАННОЙ НОВОСТИ':category.toLocaleUpperCase('ru'))+'</small><strong>'+escapeHtml(idea)+'</strong><div class="news-idea-result-actions"><button type="button" class="news-idea-copy" id="news-idea-copy">Скопировать тему</button></div>';
+      result.hidden=false;
+      $('news-idea-copy').addEventListener('click',async()=>{
+        try{await navigator.clipboard.writeText(idea);$('news-idea-copy').textContent='Скопировано ✓'}
+        catch(error){$('news-idea-copy').textContent='Не удалось скопировать'}
+      });
+    }catch(error){showIdeaError(error.message||'Ошибка генерации темы')}
+    finally{state.ideaLoading=false;button.disabled=false;button.innerHTML='<span>✦</span> Предложить тему'}
+  };
   $('news-refresh').addEventListener('click',refresh);
   document.querySelectorAll('[data-news-retry]').forEach(button=>button.addEventListener('click',refresh));
   $('news-tabs').addEventListener('click',event=>{
@@ -134,6 +176,13 @@
     render();
   });
   $('news-search').addEventListener('input',event=>{state.query=event.target.value.trim();render()});
+  $('news-idea-generate').addEventListener('click',()=>generateIdea());
+  $('news-list').addEventListener('click',event=>{
+    const button=event.target.closest('[data-news-idea]');if(!button)return;
+    const item=state.items.find(entry=>entry.key===button.dataset.newsIdea);
+    if(item){generateIdea(item);$('news-idea-result').scrollIntoView({behavior:'smooth',block:'nearest'})}
+  });
+
   refresh();
   setInterval(()=>{if(document.visibilityState==='visible'&&$('news').classList.contains('active'))refresh()},180000);
 })();
