@@ -31,6 +31,11 @@
         <input id="library-media-input" type="file" hidden>
       </label>
     </div>
+    <div class="library-media-selection" id="library-media-selection" hidden>
+      <label><input type="checkbox" id="library-media-select-all"> Выбрать всё</label>
+      <span id="library-media-selected-count">Выбрано: 0</span>
+      <button type="button" id="library-media-delete-selected" disabled>Удалить выбранное</button>
+    </div>
     <div class="library-media-grid" id="library-media-grid"></div>
     <div class="library-media-empty" id="library-media-empty" hidden>
       <span>✦</span>
