@@ -16,6 +16,12 @@
       </div>
       <label class="news-search"><span>⌕</span><input id="news-search" type="search" placeholder="Найти событие…" autocomplete="off"></label>
     </div>
+    <section class="news-idea-panel" aria-label="Идея ролика от ИИ">
+      <div class="news-idea-heading"><div><span class="news-section-kicker">CLIPZY AI · CREATIVE RADAR</span><h3>Идея для следующего ролика</h3><p>ИИ изучит свежие новости выбранной категории и предложит одну цепляющую тему. Без сценария.</p></div><span class="news-idea-spark">✦</span></div>
+      <button class="news-idea-generate" id="news-idea-generate" type="button"><span>✦</span> Предложить тему</button>
+      <div class="news-idea-result" id="news-idea-result" hidden aria-live="polite"></div>
+      <p class="news-idea-error" id="news-idea-error" hidden></p>
+    </section>
     <div class="news-featured" id="news-featured"></div>
     <div class="news-section-head"><div><span class="news-section-kicker">LATEST SIGNALS</span><h3>Лента событий</h3></div><span id="news-count" class="news-count">—</span></div>
     <div class="news-list" id="news-list"></div>
