@@ -1,4 +1,4 @@
-<section class="screen active" id="library"><div class="wrap" style="max-width:900px">
+<section class="screen active" id="library"><div class="wrap" id="library-catalog-content" style="max-width:900px">
   <div class="page-header-mount" data-page-header="Библиотека"></div>
   <div class="tabs" aria-label="Разделы библиотеки">
     <button class="tab on" data-t="bg">Фоны</button>
@@ -12,6 +12,7 @@
     <button class="tab" data-t="gifs">GIF</button>
   </div>
   <p class="note" id="anote" hidden style="margin:0 0 14px">Нажми на анимацию, чтобы использовать только её. Повторное нажатие вернёт случайный выбор без повторов.</p>
+  <div class="library-media-selection" id="library-catalog-selection"><label><input type="checkbox" id="library-catalog-select-all"> Выбрать всё</label><span id="library-catalog-selected-count">Выбрано: 0</span><button type="button" id="library-catalog-delete" disabled>Удалить выбранное</button></div>
   <div class="grid" id="grid"></div>
   <div class="grid agrid" id="agrid" hidden></div>
   <div id="ibox" hidden><div class="chips" id="icat" style="justify-content:flex-start;margin:0 0 14px"></div><div class="grid igrid" id="igrid"></div></div>
