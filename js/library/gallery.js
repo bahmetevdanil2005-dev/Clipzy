@@ -7,7 +7,7 @@ BACKGROUNDS.forEach((b,i)=>{
   const g=cv.getContext('2d',{alpha:false});g.fillStyle=BG;g.fillRect(0,0,240,320);
   const c={g,inst:b.create(VW,VH),visible:false};el._c=c;cards.push(c);
   el.onclick=()=>selectBg(i)});
-const io=new IntersectionObserver(es=>es.forEach(e=>{e.target._c.visible=e.isIntersecting;if(e.isIntersecting)e.target._c.t0=T}),{rootMargin:'100px'});
+const io=new IntersectionObserver(es=>es.forEach(e=>{e.target._c.visible=e.isIntersecting;if(e.isIntersecting)e.target._c.t0=performance.now()}),{rootMargin:'100px'});
 grid.querySelectorAll('.card').forEach(el=>io.observe(el));
 
 /* Библиотека анимаций текста */
