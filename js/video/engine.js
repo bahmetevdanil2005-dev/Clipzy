@@ -543,7 +543,11 @@ async function curatedBrandImage(brand){
 }
 function commonsBrandScore(page,brand){
   const meta=page.imageinfo&&page.imageinfo[0]&&page.imageinfo[0].extmetadata||{};
-  const description=cleanMeta(meta.ImageDescription&&meta.ImageDescription.value)+' '+cleanMeta(meta.ObjectName&&meta.ObjectName.value);
+  const description=[
+    cleanMeta(meta.ImageDescription&&meta.ImageDescription.value),
+    cleanMeta(meta.ObjectName&&meta.ObjectName.value),
+    cleanMeta(info.description),cleanMeta(info.objectName)
+  ].filter(Boolean).join(' ');
   const title=String(page.title||'').replace(/^File:/,'');
   const combined=wikiWords(title+' '+description);
   const tokens=[brand.name,brand.domain];
@@ -763,6 +767,8 @@ function normalizeCommonsImage(info){
   return {
     thumb:info.thumburl||info.url||'',source:info.descriptionurl||'',
     license,licenseUrl:cleanMeta(meta.LicenseUrl&&meta.LicenseUrl.value),artist,
+    description:cleanMeta(meta.ImageDescription&&meta.ImageDescription.value),
+    objectName:cleanMeta(meta.ObjectName&&meta.ObjectName.value),
     width:Number(info.width)||0,height:Number(info.height)||0,
     mime:String(info.mime||''),size:Number(info.size)||0
   };
