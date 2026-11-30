@@ -39,7 +39,7 @@ function compute(){
   S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
     if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
   if(CFG.fx!=='0')S.segs.forEach((sg,i)=>{if(sg.vis||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
-    const name=kind==='ui'?sg.ui:sg.fx,nx=S.segs[i+1],ei=(SPAN[name]||1)>1&&nx&&!nx.vis&&!nx.ad&&(kind==='ui'||(!nx.ui&&!nx.fx&&!nx.icon))?i+1:i;   // UI-сцене нужно 3–4 секунды: она занимает и следующую реплику
+    const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+(kind==='ui'?UI_MIN_CYCLE:0);while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad||(kind!=='ui'&&(nx.ui||nx.fx||nx.icon)))break;if((SPAN[name]||1)>1||kind==='ui'){ei++;if(kind!=='ui'||S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI-сцена занимает свободные реплики до завершения полного цикла
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top')};
     for(let k=i;k<=ei;k++)S.segs[k].vis=v});
   if(CFG.icons!=='0')S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
@@ -47,6 +47,7 @@ function compute(){
     if(v&&!seen.has(v)){seen.add(v);const nm=v.name;S.sfx.push({t:S.segs[v.si].start,type:v.kind==='fx'?(nm==='alert'?'impact':nm==='question'?'ding':'pop'):/slide|flip/.test(v.enter||'')?'whoosh':'pop'})}
     if(i>0&&planBg(i)!==planBg(i-1))S.sfx.push({t:sg.start,type:'swipe'})})}
   total=Math.max(0,t-S.gap);
+  S.segs.forEach(sg=>{if(sg.vis&&sg.vis.kind==='ui')total=Math.max(total,sg.start+UI_MIN_CYCLE)});
   S.peopleVisuals=[];
   S.segs.forEach((sg,i)=>{
     if(!sg.people||!sg.people.length)return;
@@ -1104,7 +1105,7 @@ function drawVisual(g,w,h,v,pos){
   const timed=Number.isFinite(v.startAt)&&Number.isFinite(v.endAt);
   if(timed&&(pos<v.startAt||pos>v.endAt))return;
   const visualStart=timed?v.startAt:s0.start;
-  const visualEnd=timed?v.endAt:s1.start+s1.dur;
+  const visualEnd=timed?v.endAt:Math.max(s1.start+s1.dur,v.kind==='ui'?visualStart+UI_MIN_CYCLE:0);
   const age=Math.max(0,pos-visualStart),out=Math.max(0,Math.min(1,(visualEnd-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
   g.save();g.globalAlpha=Math.max(0,Math.min(1,P.a))*out;
   if(v.kind==='media'){
@@ -1265,6 +1266,7 @@ emoji:(g,W,H,a,v)=>{const e=Array.from(String(v.title||'🔥')).slice(0,3).join(
 };
 const FX_ENTER={stat:'pop',bars:'slide-up',line:'slide-left',vs:'zoom',list:'slide-right',steps:'slide-up',quote:'blur',alert:'zoom',question:'pop',ring:'flip',emoji:'zoom'};
 const SPAN={ui:2,list:2,steps:2,quote:2};
+const UI_MIN_CYCLE=3.6; // минимальное время, чтобы UI-анимация успела пройти полный сценарий
 function drawScene(g,w,h,v,P,age){const W=w*.86,H=v.kind==='ui'?h*.38:h*.3,cy=v.zone==='bottom'?h*.73:h*.27;
   g.translate(w/2+P.tx,cy+P.ty);g.scale(P.s*P.sx,P.s);g.save();g.textAlign='center';g.textBaseline='middle';
   if(v.kind==='ui')UI[v.name](g,W,H,age,v.title);else FX[v.name](g,W,H,age,v);g.restore()}
