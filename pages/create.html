@@ -27,6 +27,12 @@
       <canvas id="vc" width="540" height="960"></canvas>
       <div class="ctl"><button class="btn sm" id="pp">▶</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0"><span id="tm" style="font-size:12px;color:var(--mut);min-width:68px;text-align:right">0:00</span></div>
     </div>
+    <div class="ai-edit-panel" id="aiEditPanel">
+      <h4>Изменить готовое видео</h4>
+      <textarea id="aiEditPrompt" rows="3" placeholder="Напиши любые правки: перепиши вступление, измени стиль и тон, добавь факты, убери фрагмент, поменяй визуальные сцены или структуру…"></textarea>
+      <button class="btn full" id="aiEditApply">Применить правки</button>
+      <p class="note" id="aiEditNote">Опиши, что изменить. Clipzy обновит сценарий и визуальные элементы, сохранив озвучку неизменённых реплик.</p>
+    </div>
     <div class="chips" id="chips"></div>
     <div class="two" style="gap:10px"><button class="btn ghost full" id="vbtn">Подобрать нейросетью</button><button class="btn ghost full" id="vbtn2">Подобрать по тексту</button></div>
     <p class="note" id="vnote"></p>
