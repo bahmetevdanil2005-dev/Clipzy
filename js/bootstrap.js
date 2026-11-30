@@ -47,6 +47,7 @@
       'js/library/catalog.js',
       'js/video/engine.js',
       'js/ideas.js',
+      'js/news.js',
       'js/library/media.js',
       'js/library/gallery.js',
       'js/library/scenes.js',
