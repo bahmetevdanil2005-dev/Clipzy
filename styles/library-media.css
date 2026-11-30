@@ -37,3 +37,9 @@
 .library-item-delete svg,.library-media-actions .delete svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .card,.icard,.shost{position:relative}
 .library-media-actions .delete{width:32px;height:32px;padding:0}
+
+/* Кнопка удаления фона в списке выбора на странице создания. */
+#chips .chip{position:relative;display:inline-flex;align-items:center;gap:8px;padding-right:8px}
+.library-chip-delete{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:7px;background:rgba(8,10,16,.55);color:#ff8793;cursor:pointer}
+.library-chip-delete:hover{background:rgba(150,35,52,.9);color:#fff}
+.library-chip-delete svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
