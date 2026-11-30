@@ -1,6 +1,12 @@
 /* Состояние видео */
 const VWd=540,VHt=960;
 const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],promptGuides:[],media:[],place:[],sfx:[]};
+const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
+function readHiddenLibraryItems(){try{return new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'))}catch{return new Set()}}
+const hiddenLibraryItems=readHiddenLibraryItems();
+const AVAILABLE_BG_INDICES=BACKGROUNDS.map((_,i)=>i).filter(i=>!hiddenLibraryItems.has('bg:'+i));
+function firstAvailableBg(){return AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES[0]:0}
+
 let assetLoadPromise=Promise.resolve();
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
@@ -1273,7 +1279,7 @@ function sfxPlay(ctx,dest,type,when){
 const vc=$('vc'),vg=vc.getContext('2d',{alpha:false});
 function curSeg(){let si=-1;S.segs.forEach((s,i)=>{if(pos>=s.start&&pos<s.start+s.dur+S.gap+.001)si=i});return si<0?(S.segs.length&&pos>=total?S.segs.length-1:0):si}
 // Фон меняется только на границе реплик: номер фона зависит от номера реплики
-function planBg(si){const k=+CFG.bgmode;return k?(S.bg+Math.floor(si/k))%BACKGROUNDS.length:S.bg}
+function planBg(si){const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:[0];let at=list.indexOf(S.bg);if(at<0)at=0;const k=+CFG.bgmode;return list[k?(at+Math.floor(si/k))%list.length:at]}
 const seenErr=new Set();
 function reportErr(e,what){console.error(what,e);const m='Ошибка отрисовки ('+what+'): '+(e&&e.message||e)+'. Продолжаю без этого элемента.';
   if(seenErr.has(m))return;seenErr.add(m);const el=$('err');el.textContent=m;el.style.display='block'}
@@ -1304,7 +1310,7 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
 const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
 const hiddenLibraryItems=new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'));
-function selectBg(i){S.bg=i;curBg=-1;
+function selectBg(i){if(!AVAILABLE_BG_INDICES.includes(i))i=firstAvailableBg();S.bg=i;curBg=-1;
   document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
   document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
@@ -1317,6 +1323,7 @@ BACKGROUNDS.forEach((b,i)=>{
   del.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!confirm('Удалить этот фон из библиотеки и списка выбора?'))return;
     hiddenLibraryItems.add(id);localStorage.setItem(CREATE_LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
     const wasSelected=Number(c.dataset.bgIndex)===S.bg;c.remove();
+    const at=AVAILABLE_BG_INDICES.indexOf(i);if(at>=0)AVAILABLE_BG_INDICES.splice(at,1);
     if(wasSelected){const next=document.querySelector('#chips .chip');if(next)selectBg(Number(next.dataset.bgIndex))}
   });
   c.append(name,del);c.onclick=()=>selectBg(i);$('chips').appendChild(c)
@@ -1399,7 +1406,7 @@ $('gen').onclick=async()=>{
   S.promptGuides=parsePromptGuides(prompt);renderPromptGuides(S.promptGuides,false);
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
-    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
+    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
@@ -1409,7 +1416,7 @@ $('gen').onclick=async()=>{
     });
     S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
-    const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
+    const bi=AVAILABLE_BG_INDICES.find(i=>BACKGROUNDS[i].name===d.background);selectBg(bi!==undefined?bi:S.bg);
     pos=0;renderSegs();
     if(window.ClipzyIdeas){try{await window.ClipzyIdeas.startProject(prompt)}catch(storageError){console.warn('Сценарий создан, но не сохранён в папку «Идеи»:',storageError)}}
     $('result').scrollIntoView({behavior:'smooth'});assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);placeMedia();
