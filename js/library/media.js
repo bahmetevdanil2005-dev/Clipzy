@@ -79,8 +79,11 @@
       download.download = record.name || 'clipzy-media';
       actions.appendChild(download);
 
-      const remove = make('button', 'delete', 'Удалить');
+      const remove = make('button', 'delete');
       remove.type = 'button';
+      remove.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
+      remove.title='Удалить';
+      remove.setAttribute('aria-label','Удалить');
       remove.addEventListener('click', async () => {
         if (!confirm('Удалить файл из Библиотеки? Он также будет удалён из привязок проектов.')) return;
         try {
