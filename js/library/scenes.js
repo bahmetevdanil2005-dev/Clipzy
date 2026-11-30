@@ -9,8 +9,8 @@ const sio=new IntersectionObserver(es=>es.forEach(e=>{
   if(sc.kind==='ui'){clearInterval(sc.timer);if(vis){playScene(sc);if(sc.stage.dataset.demo!=='tiktok')sc.timer=setInterval(()=>playScene(sc),7200)}}}),{threshold:.25});
 function mountScenes(box,css,list,kind){
   let sheet=null;if(canAdopt){sheet=new CSSStyleSheet();sheet.replaceSync(css)}
-  list.forEach(html=>{
-    const host=document.createElement('div');host.className='shost paused';box.appendChild(host);
+  list.forEach((html,index)=>{
+    const host=document.createElement('div');host.className='shost paused';if(window.clipzyRegisterLibraryItem&&!window.clipzyRegisterLibraryItem(host,kind+':'+index))return;box.appendChild(host);
     const root=host.attachShadow({mode:'open'});if(sheet)root.adoptedStyleSheets=[sheet];
     root.innerHTML=(sheet?'':'<style>'+css+'</style>')+html;
     const sc={host,root,kind,visible:false,timer:0,stage:null};host._sc=sc;
