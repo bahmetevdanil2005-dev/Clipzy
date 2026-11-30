@@ -1314,8 +1314,6 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
-const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
-const hiddenLibraryItems=new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'));
 function selectBg(i){if(!AVAILABLE_BG_INDICES.includes(i))i=firstAvailableBg();S.bg=i;curBg=-1;
   document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
   document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
