@@ -510,11 +510,15 @@ function buildPromptForApi(originalPrompt,guides){
 function syncPromptEditor(){
   const field=$('prompt'),layer=$('promptHighlight');if(!field||!layer)return;
   const text=field.value,style=getComputedStyle(field);
+  const previousMarks=new Set([...layer.querySelectorAll('.prompt-mark')].map(mark=>mark.textContent));
   ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','wordSpacing','textIndent','textTransform','tabSize','paddingTop','paddingRight','paddingBottom','paddingLeft'].forEach(key=>{
     layer.style[key]=style[key];
   });
   layer.style.textAlign=style.textAlign;
-  layer.innerHTML=escapeHtml(text).replace(/\[[^\[\]\n]*(?:\]|$)/g,token=>'<span class="prompt-mark">'+token+'</span>');
+  layer.innerHTML=escapeHtml(text).replace(/\[[^\[\]\n]*\]/g,token=>{
+    const className=previousMarks.has(token)?'prompt-mark':'prompt-mark prompt-mark-enter';
+    return '<span class="'+className+'">'+token+'</span>';
+  });
   layer.scrollTop=field.scrollTop;layer.scrollLeft=field.scrollLeft;
   renderPromptGuides(parsePromptGuides(text),false);
 }
