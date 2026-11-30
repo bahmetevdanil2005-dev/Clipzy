@@ -1302,8 +1302,8 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
-const LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
-const hiddenLibraryItems=new Set(JSON.parse(localStorage.getItem(LIB_HIDDEN_KEY)||'[]'));
+const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
+const hiddenLibraryItems=new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'));
 function selectBg(i){S.bg=i;curBg=-1;
   document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
   document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
@@ -1315,7 +1315,7 @@ BACKGROUNDS.forEach((b,i)=>{
   const del=document.createElement('button');del.type='button';del.className='library-chip-delete';del.title='Удалить фон';del.setAttribute('aria-label','Удалить фон');
   del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
   del.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!confirm('Удалить этот фон из библиотеки и списка выбора?'))return;
-    hiddenLibraryItems.add(id);localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
+    hiddenLibraryItems.add(id);localStorage.setItem(CREATE_LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
     const wasSelected=Number(c.dataset.bgIndex)===S.bg;c.remove();
     if(wasSelected){const next=document.querySelector('#chips .chip');if(next)selectBg(Number(next.dataset.bgIndex))}
   });
