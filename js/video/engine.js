@@ -760,49 +760,98 @@ function normalizeCommonsImage(info){
   const license=cleanMeta(meta.LicenseShortName&&meta.LicenseShortName.value);
   if(!licenseAllowed(license))return null;
   const artist=cleanMeta(meta.Artist&&meta.Artist.value)||cleanMeta(meta.Credit&&meta.Credit.value)||'Автор не указан';
-  return {thumb:info.thumburl||info.url||'',source:info.descriptionurl||'',license,licenseUrl:cleanMeta(meta.LicenseUrl&&meta.LicenseUrl.value),artist};
+  return {
+    thumb:info.thumburl||info.url||'',source:info.descriptionurl||'',
+    license,licenseUrl:cleanMeta(meta.LicenseUrl&&meta.LicenseUrl.value),artist,
+    width:Number(info.width)||0,height:Number(info.height)||0,
+    mime:String(info.mime||''),size:Number(info.size)||0
+  };
 }
 async function commonsFileByTitle(fileTitle){
   if(!fileTitle)return null;
   const query=new URLSearchParams({action:'query',titles:'File:'+fileTitle,prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'720',format:'json',origin:'*'});
   const data=await fetchJsonRetry('https://commons.wikimedia.org/w/api.php?'+query.toString(),{},2);
   const page=Object.values(data.query&&data.query.pages||{})[0],info=page&&page.imageinfo&&page.imageinfo[0];
-  return normalizeCommonsImage(info);
+  const photo=normalizeCommonsImage(info);
+  return photo?{...photo,fileTitle:String(fileTitle).replace(/^File:/i,'')}:null;
 }
-function commonsMatchScore(page,articleTitle,aliases=[]){
-  const meta=page.imageinfo&&page.imageinfo[0]&&page.imageinfo[0].extmetadata||{};
+function commonsMatchScore(page,articleTitle,aliases=[],requestedName=''){
+  const info=page.imageinfo&&page.imageinfo[0]||{};
+  const meta=info.extmetadata||{};
   const description=cleanMeta(meta.ImageDescription&&meta.ImageDescription.value)+' '+cleanMeta(meta.ObjectName&&meta.ObjectName.value);
   const title=String(page.title||'').replace(/^File:/,'');
-  const combined=wikiWords(title+' '+description);
-  const names=[articleTitle,...aliases].filter(Boolean);
-  const hits=Math.max(0,...names.map(name=>{
-    const words=wikiWords(name).filter(w=>w.length>2);
-    return words.filter(w=>combined.includes(w)).length;
-  }));
-  const required=names.some(name=>wikiWords(name).filter(w=>w.length>2).length>=2)?2:1;
-  if(hits<required)return 0;
-  const portrait=/portrait|headshot|photo of|photograph of|портрет|фотографи[яи] человека/i.test(title+' '+description)?1:0;
-  return hits*4+portrait;
+  const text=title+' '+description;
+  const lower=text.toLocaleLowerCase();
+  // Не берём мемы, скриншоты, монтажи, иллюстрации и кадры из роликов вместо фотографии.
+  if(/(?:meme|reaction image|screenshot|screen capture|video still|film still|youtube thumbnail|thumbnail of|collage|montage|caricature|cartoon|fan art|deepfake|мем|скриншот|коллаж|карикатур|мультяш|фан-арт)/i.test(lower))return 0;
+  if(info.mime&&/^image\/(?:svg|gif)/i.test(info.mime))return 0;
+  const combined=wikiWords(text);
+  const names=[articleTitle,requestedName,...aliases].filter(Boolean);
+  let bestCoverage=0,bestTitleCoverage=0,completeMatch=false;
+  names.forEach(name=>{
+    const words=[...new Set(wikiWords(name).filter(word=>word.length>2))];
+    if(!words.length)return;
+    const matched=words.filter(word=>combined.includes(word)).length;
+    const titleWords=wikiWords(title);
+    const titleMatched=words.filter(word=>titleWords.includes(word)).length;
+    const coverage=matched/words.length;
+    if(coverage>bestCoverage){bestCoverage=coverage;bestTitleCoverage=titleMatched/words.length}
+    if(words.length>=2&&matched===words.length)completeMatch=true;
+  });
+  if(bestCoverage<.75)return 0;
+  const portrait=/\b(?:portrait|headshot|official photo|press photo|profile photo|photograph of|photo of)\b|портрет|фотографи[яи] человека/i.test(lower);
+  const event=/\b(?:conference|keynote|on stage|speaking at|interview|summit|panel discussion|speech at)\b|конференци|выступлени|интервью|саммит/i.test(lower);
+  const closeUp=/\b(?:extreme close.?up|close.?up|face close.?up)\b|крупный план лица|очень крупный план/i.test(lower);
+  const official=/\b(?:official|press|profile|portrait)\b|официальн/i.test(lower);
+  const width=Number(info.width)||0,height=Number(info.height)||0;
+  const ratio=width&&height?width/height:0;
+  if(width&&height&&Math.min(width,height)<260)return 0;
+  if(width&&height&&ratio>2.25)return 0;
+  let score=bestCoverage*10+bestTitleCoverage*5+(completeMatch?6:0);
+  if(portrait)score+=9;
+  if(official)score+=5;
+  if(event)score-=5;
+  if(closeUp)score-=7;
+  if(width&&height){
+    if(Math.min(width,height)>=700)score+=4;
+    else if(Math.min(width,height)<420)score-=5;
+    if(ratio>=.52&&ratio<=1.12)score+=5;
+    else if(ratio>1.12&&ratio<=1.48)score+=2;
+    else if(ratio>1.75)score-=7;
+    else if(ratio<.42)score-=4;
+  }
+  return Math.max(0,score);
 }
 async function searchCommonsPortrait(article,requestedName=''){
   const aliases=[...(article.aliases||[]),...personSearchTerms(requestedName)];
-  const terms=[article.title+' portrait',article.title,...aliases.map(value=>'"'+value+'" portrait'),...aliases.map(value=>'"'+value+'"')];
+  const terms=[article.title+' official portrait',article.title+' portrait',article.title,...aliases.slice(0,3).map(value=>'"'+value+'" portrait')];
+  const candidates=new Map();
   for(const term of [...new Set(terms)]){
     try{
       const query=new URLSearchParams({
         action:'query',generator:'search',gsrsearch:term,
-        gsrnamespace:'6',gsrlimit:'12',prop:'imageinfo',iiprop:'url|extmetadata',
-        iiurlwidth:'720',format:'json',origin:'*'
+        gsrnamespace:'6',gsrlimit:'18',prop:'imageinfo',iiprop:'url|extmetadata',
+        iiurlwidth:'900',format:'json',origin:'*'
       });
       const data=await fetchJsonRetry('https://commons.wikimedia.org/w/api.php?'+query.toString(),{},2);
       const pages=Object.values(data.query&&data.query.pages||{});
-      pages.sort((a,b)=>commonsMatchScore(b,article.title,aliases)-commonsMatchScore(a,article.title,aliases));
-      for(const page of pages){
-        if(commonsMatchScore(page,article.title,aliases)<6)continue;
-        const info=page.imageinfo&&page.imageinfo[0],normalized=normalizeCommonsImage(info);
-        if(normalized&&normalized.thumb)return normalized;
-      }
+      pages.forEach(page=>{
+        const score=commonsMatchScore(page,article.title,aliases,requestedName);
+        if(score<15)return;
+        const key=String(page.title||'').toLocaleLowerCase();
+        if(!key)return;
+        const existing=candidates.get(key);
+        if(!existing||score>existing.score)candidates.set(key,{page,score});
+      });
     }catch(error){console.warn('Commons portrait search failed:',term,error)}
+  }
+  const ranked=[...candidates.values()].sort((a,b)=>b.score-a.score);
+  for(const candidate of ranked.slice(0,12)){
+    const info=candidate.page.imageinfo&&candidate.page.imageinfo[0];
+    const normalized=normalizeCommonsImage(info);
+    if(!normalized||!normalized.thumb)continue;
+    return {...normalized,fileTitle:String(candidate.page.title||'').replace(/^File:/,''),
+      qualityScore:candidate.score};
   }
   return null;
 }
@@ -842,19 +891,26 @@ async function curatedPersonImage(name){
   return null;
 }
 async function fetchPersonImage(article,requestedName=''){
+  const candidates=[];
   if(article.thumbnail&&isCommonsThumbnail(article.thumbnail)){
     const file=commonsFileFromThumb(article.thumbnail);
-    const licensed=await commonsFileByTitle(file);
-    if(licensed&&licensed.thumb)return licensed;
+    try{
+      const featured=await commonsFileByTitle(file);
+      if(featured&&featured.thumb){
+        const score=commonsMatchScore({title:'File:'+file,imageinfo:[featured]},article.title,article.aliases||[],requestedName);
+        if(score>=15)candidates.push({...featured,qualityScore:score});
+      }
+    }catch(error){console.warn('Wikipedia portrait candidate could not be verified:',error)}
   }
   const localMatch=await searchCommonsPortrait(article,requestedName);
-  if(localMatch)return localMatch;
+  if(localMatch)candidates.push(localMatch);
   const englishTitle=await englishWikiTitle(article);
   if(englishTitle&&englishTitle!==article.title){
     const englishMatch=await searchCommonsPortrait({...article,title:englishTitle},requestedName);
-    if(englishMatch)return englishMatch;
+    if(englishMatch)candidates.push(englishMatch);
   }
-  return null;
+  candidates.sort((a,b)=>(b.qualityScore||0)-(a.qualityScore||0));
+  return candidates[0]||null;
 }
 function loadCorsImage(url){
   return new Promise((resolve,reject)=>{
@@ -1002,20 +1058,26 @@ function logoInfo(im){   // определяем, есть ли у логоти�
   return im._li=li}
 function drawPeopleVisual(g,w,h,v,P){
   const persons=(v.persons||[]).filter(p=>p&&p.img);if(!persons.length)return;
-  const count=persons.length,gap=16,cardW=Math.min(count===1?w*.62:w*.405,(w*.88-gap*(count-1))/count);
-  const cardH=Math.min(h*.37,cardW*1.24),cy=v.zone==='bottom'?h*.73:h*.27,totalW=count*cardW+(count-1)*gap;
+  const count=persons.length,gap=16,maxW=count===1?w*.76:w*.43,maxH=h*.36;
+  const items=persons.map(person=>{
+    const img=person.img,iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+    const scale=Math.min(maxW/Math.max(1,iw),maxH/Math.max(1,ih));
+    return {img,dw:iw*scale,dh:ih*scale};
+  });
+  const totalW=items.reduce((sum,item)=>sum+item.dw,0)+gap*(items.length-1);
+  const cy=v.zone==='bottom'?h*.73:h*.27;
   g.save();g.translate(w/2+P.tx,cy+P.ty);g.scale(P.s*P.sx,P.s);
-  persons.forEach((person,index)=>{
-    const cx=-totalW/2+cardW/2+index*(cardW+gap),x=cx-cardW/2,y=-cardH/2,r=22,img=person.img;
-    const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  let left=-totalW/2;
+  items.forEach(item=>{
+    const {img,dw,dh}=item,x=left,y=-dh/2,r=Math.min(22,Math.min(dw,dh)*.08);
     g.save();g.shadowColor='rgba(0,0,0,.62)';g.shadowBlur=30;g.shadowOffsetY=12;
-    rr(g,x,y,cardW,cardH,r);g.fillStyle='#08090c';g.fill();g.shadowBlur=0;g.shadowOffsetY=0;
-    g.save();rr(g,x,y,cardW,cardH,r);g.clip();
-    const scale=Math.max(cardW/iw,cardH/ih),dw=iw*scale,dh=ih*scale;
-    g.drawImage(img,cx-dw/2,-cardH/2+(cardH-dh)/2,dw,dh);
+    rr(g,x,y,dw,dh,r);g.fillStyle='#08090c';g.fill();g.shadowBlur=0;g.shadowOffsetY=0;
+    g.save();rr(g,x,y,dw,dh,r);g.clip();
+    // Сохраняем пропорции исходной фотографии: никаких принудительных кропов лица.
+    g.drawImage(img,x,y,dw,dh);
     g.restore();
-    rr(g,x,y,cardW,cardH,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.36)';g.stroke();
-    g.restore();
+    rr(g,x,y,dw,dh,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.36)';g.stroke();
+    g.restore();left+=dw+gap;
   });
   g.restore();
 }
