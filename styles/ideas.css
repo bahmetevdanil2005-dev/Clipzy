@@ -120,3 +120,7 @@ html[data-theme="light"] .news-item,html[data-theme="light"] .news-feature-card{
 .news-idea-error{margin-top:10px;color:#ff858e;font-size:11px;line-height:1.5}
 @keyframes newsIdeaAppear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 html[data-theme="light"] .news-idea-result{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.12)}
+
+.news-item-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.news-item-actions .news-idea-copy{margin:0}
+.news-item-actions a{margin-top:8px}
