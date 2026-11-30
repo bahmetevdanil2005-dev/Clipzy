@@ -1,46 +1,22 @@
 /* Библиотека */
 window.__clipzyElapsedTime=0;
 
-// Единое управление удалением любых встроенных элементов Библиотеки.
+// Удаление отдельного элемента прямо с его карточки.
 const LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
 const libHidden=new Set(JSON.parse(localStorage.getItem(LIB_HIDDEN_KEY)||'[]'));
-let libSelected=new Set(),libActiveContainer=null;
-window.clipzyLibraryItemHidden=id=>libHidden.has(id);
 window.clipzyRegisterLibraryItem=(el,id)=>{
-  if(libHidden.has(id)){el.remove();return false}
+  if(libHidden.has(id))return false;
   el.dataset.libId=id;
-  const label=document.createElement('label');label.className='library-item-select';
-  const check=document.createElement('input');check.type='checkbox';check.addEventListener('change',()=>{
-    check.checked?libSelected.add(id):libSelected.delete(id);syncLibraryDelete();
+  const btn=document.createElement('button');
+  btn.type='button';btn.className='library-item-delete';btn.title='Удалить';btn.setAttribute('aria-label','Удалить');
+  btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
+  btn.addEventListener('click',event=>{
+    event.preventDefault();event.stopPropagation();
+    if(!confirm('Удалить этот элемент из Библиотеки? Его можно будет вернуть очисткой данных библиотеки в этом браузере.'))return;
+    libHidden.add(id);localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...libHidden]));el.remove();
   });
-  label.append(check,document.createTextNode('Выбрать'));
-  el.appendChild(label);return true;
+  el.appendChild(btn);return true;
 };
-function syncLibraryDelete(){
-  const bar=$('library-catalog-selection');if(!bar)return;
-  const boxes=[...document.querySelectorAll('#library-catalog-content [data-lib-id] .library-item-select input')];
-  $('library-catalog-selected-count').textContent='Выбрано: '+libSelected.size;
-  $('library-catalog-delete').disabled=!libSelected.size;
-  $('library-catalog-select-all').checked=boxes.length>0&&boxes.every(x=>x.checked);
-  $('library-catalog-select-all').indeterminate=boxes.some(x=>x.checked)&&!$('library-catalog-select-all').checked;
-}
-function setupLibraryDelete(){
-  $('library-catalog-select-all').addEventListener('change',e=>{
-    document.querySelectorAll('#library-catalog-content [data-lib-id]').forEach(el=>{
-      const cb=el.querySelector('.library-item-select input');if(!cb)return;
-      cb.checked=e.target.checked;e.target.checked?libSelected.add(el.dataset.libId):libSelected.delete(el.dataset.libId);
-    });syncLibraryDelete();
-  });
-  $('library-catalog-delete').addEventListener('click',()=>{
-    const ids=[...libSelected];if(!ids.length)return;
-    if(!confirm('Удалить выбранные элементы Библиотеки ('+ids.length+')? Они исчезнут из каталога этого браузера. Продолжить?'))return;
-    ids.forEach(id=>libHidden.add(id));
-    localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...libHidden]));
-    document.querySelectorAll('#library-catalog-content [data-lib-id]').forEach(el=>{if(libSelected.has(el.dataset.libId))el.remove()});
-    libSelected.clear();syncLibraryDelete();
-  });
-}
-setupLibraryDelete();
 
 const VW=600,VH=800,grid=$('grid'),cards=[];
 BACKGROUNDS.forEach((b,i)=>{
