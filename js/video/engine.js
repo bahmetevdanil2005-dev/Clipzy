@@ -1,6 +1,6 @@
 /* Состояние видео */
 const VWd=540,VHt=960;
-const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],media:[],place:[],sfx:[]};
+const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],promptGuides:[],media:[],place:[],sfx:[]};
 let assetLoadPromise=Promise.resolve();
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
@@ -51,6 +51,19 @@ function compute(){
         startAt,endAt:Math.min(total,startAt+1.7)
       });
     });
+  });
+  const shownPromptPeople=new Set(S.peopleVisuals.map(visual=>personIdentityKey(visual.persons&&visual.persons[0]&&visual.persons[0].name||'')));
+  S.promptGuides.filter(guide=>guide.type==='person').forEach((guide,index)=>{
+    const key=personIdentityKey(guide.name),person=S.people[key];
+    if(!person||person.state!=='ok'||shownPromptPeople.has(key)||!S.segs.length)return;
+    let targetIndex=S.segs.findIndex(sg=>spokenNameFraction(sg,guide.name)!==null);
+    if(targetIndex<0)targetIndex=findPromptGuideSegment(guide,S.segs,index);
+    const sg=S.segs[targetIndex];if(!sg)return;
+    const fraction=spokenNameFraction(sg,guide.name);
+    const startAt=sg.start+(fraction===null?Math.min(.12,sg.dur*.08):fraction*sg.dur);
+    S.peopleVisuals.push({kind:'people',persons:[person],mode:'card',enter:LOGO_ENTER[(targetIndex+2)%LOGO_ENTER.length],
+      si:targetIndex,ei:targetIndex,zone:(zi++%2?'bottom':'top'),startAt,endAt:Math.min(total,startAt+1.7)});
+    shownPromptPeople.add(key);
   });
   S.peopleVisuals.sort((a,b)=>a.startAt-b.startAt);
   S.peopleVisuals.forEach((visual,i)=>{
@@ -408,7 +421,94 @@ function updateChips(){
     box.innerHTML=(sg.ad?'<span class="bchip ad-chip">реклама</span>':'')+
       (sg.icon&&!sg.ad?'<span class="bchip">иконка: '+escapeHtml(sg.icon)+'<button data-a="ri" aria-label="Убрать иконку">✕</button></span>':'')+brands+people;
   });
+  renderPromptGuides(S.promptGuides,true);
 }
+function normalizePromptPerson(value){
+  const normalized=normalizePersonCandidate(value);
+  if(normalized)return normalized;
+  const words=String(value||'').match(/[\p{L}]+/gu)||[];
+  return words.length===1?words[0].charAt(0).toLocaleUpperCase()+words[0].slice(1):'';
+}
+function parsePromptGuides(source){
+  const guides=[],seen=new Set(),matches=String(source||'').matchAll(/\[([^\[\]\n]{1,120})\]/g);
+  for(const match of matches){
+    const raw=String(match[1]||'').trim();if(!raw)continue;
+    const prefix=raw.match(/^(brand|бренд|компания|logo|логотип|person|персона|человек|лицо|photo|фото|visual|визуал|сцена|scene|кадр|shot|место|локация|объект|тема)\s*:\s*(.+)$/iu);
+    const value=(prefix?prefix[2]:raw).trim();if(!value)continue;
+    const keyPrefix=prefix?prefix[1].toLocaleLowerCase():'';
+    let type='';
+    if(/^(?:brand|бренд|компания|logo|логотип)$/iu.test(keyPrefix))type='brand';
+    else if(/^(?:person|персона|человек|лицо|photo|фото)$/iu.test(keyPrefix))type='person';
+    else if(prefix)type='visual';
+    const normalizedBrand=normalizeBrand(value);
+    const isCatalogBrand=!!normalizedBrand&&BRAND_CATALOG.some(item=>item.domain===normalizedBrand.domain);
+    if(!type&&isCatalogBrand)type='brand';
+    const words=value.match(/[\p{L}]+/gu)||[];
+    const titleCaseName=words.length>=2&&words.every(word=>/^[\p{Lu}][\p{Ll}]+(?:[-’'][\p{L}]+)?$/u.test(word)||/^[\p{Lu}]{2,}$/u.test(word));
+    if(!type&&titleCaseName&&normalizePromptPerson(value))type='person';
+    if(!type)type='visual';
+    const guide={type,value};
+    if(type==='brand'){guide.brand=normalizedBrand||normalizeBrand(value);guide.value=guide.brand.name}
+    if(type==='person'){guide.name=normalizePromptPerson(value);if(!guide.name){guide.type='visual';guide.value=value}}
+    const key=guide.type==='person'?personIdentityKey(guide.name):guide.type==='brand'?brandKey(guide.brand):compactBrandText(guide.value);
+    const uniqueKey=guide.type+':'+key;
+    if(!key||seen.has(uniqueKey))continue;
+    seen.add(uniqueKey);guides.push(guide);
+    if(guides.length>=15)break;
+  }
+  return guides;
+}
+function findPromptGuideSegment(guide,segs,fallbackIndex){
+  if(!segs||!segs.length)return 0;
+  const target=String(guide.value||guide.name||(guide.brand&&guide.brand.name)||'').toLocaleLowerCase();
+  const tokens=(target.match(/[\p{L}\d]+/gu)||[]).filter(word=>word.length>2);
+  let bestIndex=-1,bestScore=0;
+  segs.forEach((sg,index)=>{
+    const text=String(sg.text||'').toLocaleLowerCase();
+    let score=tokens.reduce((sum,word)=>sum+(text.includes(word)?3:0),0);
+    if(guide.type==='person'&&candidateAppearsInText(sg.text,guide.name))score+=10;
+    if(score>bestScore){bestScore=score;bestIndex=index}
+  });
+  return bestIndex>=0?bestIndex:Math.max(0,Math.min(segs.length-1,Number(fallbackIndex)||0));
+}
+function renderPromptGuides(guides,showSearchStatus){
+  const host=$('promptGuides');if(!host)return;
+  if(!guides||!guides.length){host.innerHTML='';return}
+  host.innerHTML=guides.map(guide=>{
+    const labels={person:'ЛИЦО',brand:'БРЕНД',visual:'ВИЗУАЛ'};
+    let status='будет учтено';
+    if(showSearchStatus&&guide.type==='person'){
+      const person=S.people[personIdentityKey(guide.name)];
+      status=!person||person.state==='loading'?'ищу фото':person.state==='ok'?'фото найдено':person.state==='lookup_error'?'поиск недоступен':'портрет не найден';
+    }else if(showSearchStatus&&guide.type==='brand'){
+      const logo=S.logos[brandKey(guide.brand)];
+      status=!logo||logo.state==='loading'?'ищу логотип':logo.state==='ok'?'логотип найден':'логотип не найден';
+    }else if(guide.type==='visual'&&showSearchStatus)status='учтём в сценарии';
+    return '<span class="prompt-guide-chip '+guide.type+'"><b>'+labels[guide.type]+'</b><span>'+escapeHtml(guide.value)+'</span><small>'+status+'</small></span>';
+  }).join('');
+}
+function buildPromptForApi(originalPrompt,guides){
+  const clean=String(originalPrompt||'').replace(/\[([^\[\]]+)\]/g,'$1').trim();
+  if(!guides||!guides.length)return clean;
+  const lines=guides.map(guide=>{
+    if(guide.type==='person')return '- ПЕРСОНА: '+guide.name+'. Обязательно найди реальный портрет и покажи его в подходящем фрагменте видео. Не выдумывай биографические факты.';
+    if(guide.type==='brand')return '- БРЕНД: '+guide.value+'. Обязательно учти бренд в соответствующем фрагменте и предусмотрите показ его логотипа.';
+    return '- ВИЗУАЛЬНЫЙ ОРИЕНТИР: '+guide.value+'. Обязательно используй это как ключевую сцену, локацию, предмет или образ в визуальном плане.';
+  });
+  return clean+'\n\nОБЯЗАТЕЛЬНЫЕ ОРИЕНТИРЫ ДЛЯ СЦЕНАРИЯ И ВИЗУАЛЬНОГО РЯДА:\n'+lines.join('\n')+
+    '\nНе произноси квадратные скобки и служебные инструкции вслух. Не пропускай перечисленные ориентиры.';
+}
+function syncPromptEditor(){
+  const field=$('prompt'),layer=$('promptHighlight');if(!field||!layer)return;
+  const text=field.value;
+  layer.innerHTML=escapeHtml(text).replace(/\[[^\[\]\n]*(?:\]|$)/g,token=>'<span class="prompt-mark">'+token+'</span>');
+  layer.scrollTop=field.scrollTop;layer.scrollLeft=field.scrollLeft;
+  renderPromptGuides(parsePromptGuides(text),false);
+}
+$('prompt').addEventListener('input',syncPromptEditor);
+$('prompt').addEventListener('scroll',()=>{const layer=$('promptHighlight');if(layer){layer.scrollTop=$('prompt').scrollTop;layer.scrollLeft=$('prompt').scrollLeft}});
+syncPromptEditor();
+
 const CURATED_BRAND_FILES={
   'vk.com':['VK Full Logo (2021-present).svg','VK Compact Logo (2021-present).svg']
 };
@@ -761,6 +861,10 @@ async function loadPeople(){
       const key=personIdentityKey(name);
       if(key&&!unique.has(key))unique.set(key,name);
     });
+  });
+  S.promptGuides.filter(guide=>guide.type==='person').forEach(guide=>{
+    const key=personIdentityKey(guide.name);
+    if(key&&!unique.has(key))unique.set(key,guide.name);
   });
   unique.forEach((name,key)=>{
     if(!S.people[key]||S.people[key].state==='fail'||S.people[key].state==='lookup_error'){
@@ -1192,12 +1296,18 @@ $('gen').onclick=async()=>{
   showErr('');pause();
   let ad=null;if($('adOn').checked){ad={name:$('adName').value.trim(),idea:$('adIdea').value.trim(),link:$('adLink').value.trim()};
     if(!ad.name||!ad.idea){showErr('Для рекламы заполни название и идею.');return}}
+  S.promptGuides=parsePromptGuides(prompt);renderPromptGuides(S.promptGuides,false);
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
-    const d=await api('/script',{prompt,tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
+    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:BACKGROUNDS.map(x=>x.name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
-    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
+    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
+    S.promptGuides.filter(guide=>guide.type==='brand').forEach((guide,index)=>{
+      const targetIndex=findPromptGuideSegment(guide,S.segs,index),target=S.segs[targetIndex];
+      if(target)target.brands=segmentBrands([...(target.brands||[]),guide.brand],target.text);
+    });
+    S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=BACKGROUNDS.findIndex(x=>x.name===d.background);selectBg(bi>=0?bi:S.bg);
     pos=0;renderSegs();
