@@ -193,15 +193,19 @@
       }
       let idea=String(payload.topic||payload.idea||payload.title||'').trim();
       idea=idea.replace(/^["«]|["»]$/g,'').replace(/^(?:тема(?: ролика)?|идея(?: ролика)?)\s*[:—-]\s*/i,'').trim();
-      const segmentDescription=Array.isArray(data.segments)?data.segments.map(segment=>String(segment?.text||'').trim()).filter(Boolean).join(' '):'';
-      const description=String(payload.description||payload.approach||payload.concept||payload.presentation||data.description||segmentDescription||'').trim();
-
+      const segmentDescription=Array.isArray(data.segments)?data.segments.map(segment=>String(segment?.text||segment?.description||'').trim()).filter(Boolean).join(' '):'';
+      const aiDescription=String(payload.description||payload.approach||payload.concept||payload.presentation||data.description||segmentDescription||'').trim();
+      const reference=source||state.items.find(item=>state.filter==='all'||item.category===state.filter);
+      const fallbackDescription=reference
+        ?'Начни с самого неожиданного факта из новости: '+(reference.description||reference.title)+'. Затем объясни, почему это событие важно и к чему оно может привести — так зритель увидит не просто заголовок, а масштаб происходящего.'
+        :'Начни с самого заметного события в категории «'+category+'», объясни, что в нём необычного и почему это может повлиять на людей или индустрию. Сделай акцент на последствиях, а не на пересказе заголовка.';
+      const description=aiDescription||fallbackDescription;
       if(!idea)throw new Error('ИИ не вернул название темы. Попробуй ещё раз.');
       const result=$('news-idea-result');
       result.innerHTML='<small>✦ ИДЕЯ CLIPZY AI · '+escapeHtml(source?'ПО ВЫБРАННОЙ НОВОСТИ':category.toLocaleUpperCase('ru'))+'</small><strong>'+escapeHtml(idea)+'</strong>'+(description?'<div class="news-idea-description"><span>КАК ПОДАТЬ ВИДЕО</span><p>'+escapeHtml(description)+'</p></div>':'')+'<div class="news-idea-result-actions"><button type="button" class="news-idea-copy" id="news-idea-copy">Скопировать тему и описание</button></div>';
       result.hidden=false;
       $('news-idea-copy').addEventListener('click',async()=>{
-        try{await navigator.clipboard.writeText(idea+(description?'\\n\\nКак подать видео: '+description:''));$('news-idea-copy').textContent='Скопировано ✓'}
+        try{await navigator.clipboard.writeText(idea+(description?'\n\nКак подать видео: '+description:''));$('news-idea-copy').textContent='Скопировано ✓'}
         catch(error){$('news-idea-copy').textContent='Не удалось скопировать'}
       });
     }catch(error){showIdeaError(error.message||'Ошибка генерации темы')}
