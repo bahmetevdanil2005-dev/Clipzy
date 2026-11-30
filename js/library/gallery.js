@@ -20,7 +20,7 @@ window.clipzyRegisterLibraryItem=(el,id)=>{
 
 const VW=600,VH=800,grid=$('grid'),cards=[];
 BACKGROUNDS.forEach((b,i)=>{
-  const el=document.createElement('div');el.className='card'+(i===0?' sel':'');if(!window.clipzyRegisterLibraryItem(el,'bg:'+i))return;
+  const el=document.createElement('div');el.className='card'+(i===0?' sel':'');el.dataset.bgIndex=String(i);if(!window.clipzyRegisterLibraryItem(el,'bg:'+i))return;
   const cv=document.createElement('canvas');cv.width=240;cv.height=320;
   const lb=document.createElement('span');lb.textContent=b.name;el.append(cv,lb);grid.appendChild(el);
   const g=cv.getContext('2d',{alpha:false});g.fillStyle=BG;g.fillRect(0,0,240,320);
