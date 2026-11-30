@@ -1,7 +1,12 @@
 <section class="screen" id="create"><div class="wrap">
   <div class="page-header-mount" data-page-header="Создать"></div>
   <div id="err"></div>
-  <textarea id="prompt" rows="3" placeholder="О чём видео? Например: почему большинство людей зря платят за подписки"></textarea>
+  <div class="prompt-editor">
+    <div class="prompt-highlight" id="promptHighlight" aria-hidden="true"></div>
+    <textarea id="prompt" rows="3" placeholder="О чём видео? Например: почему большинство людей зря платят за подписки" aria-describedby="promptHelp"></textarea>
+  </div>
+  <p class="prompt-help" id="promptHelp">В квадратных скобках — обязательные ориентиры: [Павел Дуров] фото · [Telegram] логотип · [ночной Токио] сцена. Для редких брендов или неоднозначных имён можно уточнить: [бренд: Nike], [персона: Дуров], [визуал: неоновый город].</p>
+  <div class="prompt-guides" id="promptGuides" aria-live="polite"></div>
   <label class="ad-toggle" for="adOn">
     <span class="ad-toggle-copy">Реклама в видео</span>
     <input type="checkbox" id="adOn" aria-label="Включить рекламу в видео">
