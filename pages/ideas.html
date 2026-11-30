@@ -32,6 +32,11 @@
         <input id="ideas-search" type="search" placeholder="Поиск в папке…" autocomplete="off">
         <button class="btn ghost sm" id="ideas-add-topic" type="button" hidden>+ Добавить тему</button>
       </div>
+      <div class="ideas-selection-toolbar" id="ideas-selection-toolbar" hidden>
+        <label><input type="checkbox" id="ideas-select-all"> Выбрать всё</label>
+        <span id="ideas-selected-count">Выбрано: 0</span>
+        <button class="ideas-action danger" id="ideas-delete-selected" type="button" disabled>Удалить выбранное</button>
+      </div>
       <div class="ideas-items" id="ideas-items"></div>
       <div class="ideas-empty" id="ideas-empty" hidden>
         <span class="ideas-empty-symbol">✦</span>
