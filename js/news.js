@@ -50,14 +50,14 @@
     ];
     signals.forEach(([pattern,points])=>{if(pattern.test(text))score+=points;pattern.lastIndex=0});
     const age=Math.max(0,Date.now()-timeOf(item.pubDate));
-    score+=age<3600000?5:age<3*3600000?3:age<12*3600000?2:0;
+    score+=age<3600000?10:age<3*3600000?8:age<12*3600000?5:age<24*3600000?3:age<48*3600000?1:0;
     return Math.min(30,score);
   };
   const normalize=(item,feed)=>{
     const title=cleanTitle(item),description=plain(item.description||item.content||''),link=String(item.link||'');
     if(!title||!/^https?:\/\//i.test(link))return null;
     const date=timeOf(item.pubDate);
-    if(!date||Date.now()-date>7*86400000||date>Date.now()+3600000)return null;
+    if(!date||Date.now()-date>48*3600000||date>Date.now()+3600000)return null;
     const entry={title,description:description.slice(0,420),link,date,source:sourceFrom(item),category:feed.key,categoryLabel:feed.label};
     entry.score=scoreItem({title,description,pubDate:item.pubDate},feed.key);
     entry.breaking=entry.score>=14&&Date.now()-date<3*3600000;
