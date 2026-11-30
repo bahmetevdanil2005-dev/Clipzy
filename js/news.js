@@ -145,7 +145,8 @@
       source?'Пользователь выбрал конкретную новость: '+source.title+'. Используй именно её как основу.':'Выбери самую перспективную и обсуждаемую историю из свежих новостей этой категории.',
       'Свежие публикации:\n'+(context||'Свежих публикаций пока нет. Предложи актуальный угол в выбранной категории, не выдумывая факты.'),
       'Требования: тема должна вызывать любопытство с первых слов, иметь конкретный объект/событие и понятный конфликт, неожиданность или масштаб. Не повторяй заголовок новости дословно — найди более интригующий, но честный угол. Не выдавай слухи за факты.',
-      'Верни только короткое название темы ролика (одна фраза, максимум 15 слов). НЕ пиши сценарий, план, структуру, хук, описание, пояснения, списки или несколько вариантов. Никакого текста кроме названия темы.'
+      'Дополнительно напиши краткую концепцию подачи: 2–3 предложения, как раскрыть эту новость интересно для зрителя, с какого неожиданного факта или контраста начать, на чём сделать акцент и почему зрителю захочется досмотреть ролик. Это описание идеи, НЕ сценарий.',
+      'Верни строго JSON-объект без Markdown и без текста вокруг: {"topic":"короткое название темы, максимум 15 слов","description":"2–3 коротких предложения о том, как интересно подать новость"}. Не добавляй сценарий, реплики диктора, таймкоды, полный план или несколько вариантов.'
     ].join('\n\n');
     try{
       const response=await fetch('https://video-radar-api.bahmetevdanil2005.workers.dev/script',{
@@ -154,14 +155,26 @@
       });
       let data={};try{data=await response.json()}catch(error){throw new Error('ИИ вернул некорректный ответ')}
       if(!response.ok||data.error)throw new Error(data.error||'Не удалось получить идею от ИИ');
-      let idea=String(data.topic||data.idea||data.title||'').trim();
+      let payload=data;
+      const raw=String(data.result||data.output||data.text||data.script||'').trim();
+      if(!payload.topic&&raw){
+        const json=raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'');
+        try{payload=JSON.parse(json)}catch(error){
+          const topicMatch=json.match(/"topic"\s*:\s*"((?:\\.|[^"\\])*)"/);
+          const descriptionMatch=json.match(/"description"\s*:\s*"((?:\\.|[^"\\])*)"/);
+          if(topicMatch)payload={topic:JSON.parse('"'+topicMatch[1]+'"'),description:descriptionMatch?JSON.parse('"'+descriptionMatch[1]+'"'):''};
+          else payload={topic:json,description:''};
+        }
+      }
+      let idea=String(payload.topic||payload.idea||payload.title||'').trim();
       idea=idea.replace(/^["«]|["»]$/g,'').replace(/^(?:тема(?: ролика)?|идея(?: ролика)?)\s*[:—-]\s*/i,'').trim();
+      const description=String(payload.description||payload.approach||payload.concept||payload.presentation||'').trim();
       if(!idea)throw new Error('ИИ не вернул название темы. Попробуй ещё раз.');
       const result=$('news-idea-result');
-      result.innerHTML='<small>✦ ИДЕЯ CLIPZY AI · '+escapeHtml(source?'ПО ВЫБРАННОЙ НОВОСТИ':category.toLocaleUpperCase('ru'))+'</small><strong>'+escapeHtml(idea)+'</strong><div class="news-idea-result-actions"><button type="button" class="news-idea-copy" id="news-idea-copy">Скопировать тему</button></div>';
+      result.innerHTML='<small>✦ ИДЕЯ CLIPZY AI · '+escapeHtml(source?'ПО ВЫБРАННОЙ НОВОСТИ':category.toLocaleUpperCase('ru'))+'</small><strong>'+escapeHtml(idea)+'</strong>'+(description?'<div class="news-idea-description"><span>КАК ПОДАТЬ ВИДЕО</span><p>'+escapeHtml(description)+'</p></div>':'')+'<div class="news-idea-result-actions"><button type="button" class="news-idea-copy" id="news-idea-copy">Скопировать тему и описание</button></div>';
       result.hidden=false;
       $('news-idea-copy').addEventListener('click',async()=>{
-        try{await navigator.clipboard.writeText(idea);$('news-idea-copy').textContent='Скопировано ✓'}
+        try{await navigator.clipboard.writeText(idea+(description?'\\n\\nКак подать видео: '+description:''));$('news-idea-copy').textContent='Скопировано ✓'}
         catch(error){$('news-idea-copy').textContent='Не удалось скопировать'}
       });
     }catch(error){showIdeaError(error.message||'Ошибка генерации темы')}
