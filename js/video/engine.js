@@ -6,6 +6,12 @@ function readHiddenLibraryItems(){try{return new Set(JSON.parse(localStorage.get
 const hiddenLibraryItems=readHiddenLibraryItems();
 const AVAILABLE_BG_INDICES=BACKGROUNDS.map((_,i)=>i).filter(i=>!hiddenLibraryItems.has('bg:'+i));
 function firstAvailableBg(){return AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES[0]:0}
+window.clipzyHideBackground=(id)=>{const i=Number(String(id).slice(3));if(!Number.isInteger(i)||!AVAILABLE_BG_INDICES.includes(i))return;
+  hiddenLibraryItems.add(id);localStorage.setItem(CREATE_LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
+  const at=AVAILABLE_BG_INDICES.indexOf(i);if(at>=0)AVAILABLE_BG_INDICES.splice(at,1);
+  document.querySelectorAll('#chips .chip').forEach(chip=>{if(Number(chip.dataset.bgIndex)===i)chip.remove()});
+  if(S.bg===i){const next=AVAILABLE_BG_INDICES[0];if(next!==undefined)selectBg(next)}
+}
 
 let assetLoadPromise=Promise.resolve();
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
