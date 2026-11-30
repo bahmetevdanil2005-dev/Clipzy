@@ -124,3 +124,7 @@ html[data-theme="light"] .news-idea-result{background:rgba(0,0,0,.025);border-co
 .news-item-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .news-item-actions .news-idea-copy{margin:0}
 .news-item-actions a{margin-top:8px}
+
+.news-idea-description{margin-top:13px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}
+.news-idea-description>span{display:block;margin-bottom:6px;color:var(--pri);font-size:9px;font-weight:800;letter-spacing:1px}
+.news-idea-description p{color:var(--mut);font-size:12px;line-height:1.65}
