@@ -1,7 +1,7 @@
 /* Главный цикл */
 let last=performance.now(),T=0;
 (function loop(now){
-  try{const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
+  try{const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;window.__clipzyElapsedTime=T;
   if(playing&&AC){pos=AC.currentTime-t0;if(pos>=total&&!exporting){pos=total;pause()}if(!exporting)$('seek').value=pos}
   if(!offline&&(($('create').classList.contains('active')&&!$('result').hidden)||exporting))drawVideo(T);
   if($('library').classList.contains('active')){
