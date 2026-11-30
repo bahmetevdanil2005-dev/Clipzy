@@ -7,6 +7,7 @@
   let currentProjectId = null;
   let currentFolder = null;
   let saveTimer = null;
+  const selectedRecords = new Set();
 
   const $i = id => document.getElementById(id);
   const uid = () => (window.crypto && crypto.randomUUID)
@@ -219,6 +220,12 @@
 
   function projectCard(project) {
     const card = el('article', 'ideas-item');
+    card.dataset.recordId = project.id;
+    card.dataset.recordType = 'project';
+    const select = el('label', 'ideas-select-label');
+    const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.className = 'ideas-record-select'; checkbox.checked = selectedRecords.has('project:'+project.id);
+    checkbox.addEventListener('change', () => { checkbox.checked ? selectedRecords.add('project:'+project.id) : selectedRecords.delete('project:'+project.id); syncSelectionToolbar(); });
+    select.append(checkbox, el('span', '', 'Выбрать'));
     const meta = el('div', 'ideas-item-meta');
     meta.append(
       el('span', 'ideas-tag', (project.segments || []).length + ' реплик'),
@@ -241,6 +248,7 @@
       await renderFolder();
     }));
     card.append(
+      select,
       el('h4', '', project.title || project.prompt || 'Без названия'),
       meta,
       el('p', '', project.prompt || 'Тема не указана'),
@@ -252,6 +260,12 @@
 
   function topicCard(topic) {
     const card = el('article', 'ideas-item');
+    card.dataset.recordId = topic.id;
+    card.dataset.recordType = 'topic';
+    const select = el('label', 'ideas-select-label');
+    const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.className = 'ideas-record-select'; checkbox.checked = selectedRecords.has('topic:'+topic.id);
+    checkbox.addEventListener('change', () => { checkbox.checked ? selectedRecords.add('topic:'+topic.id) : selectedRecords.delete('topic:'+topic.id); syncSelectionToolbar(); });
+    select.append(checkbox, el('span', '', 'Выбрать'));
     const meta = el('div', 'ideas-item-meta');
     meta.append(
       el('span', 'ideas-tag', 'Использована ' + (topic.uses || 1) + ' раз'),
@@ -269,7 +283,7 @@
       await del('topics', topic.id);
       await renderFolder();
     }));
-    card.append(el('h4', '', topic.text || 'Без названия'), meta, actions);
+    card.append(select, el('h4', '', topic.text || 'Без названия'), meta, actions);
     return card;
   }
 
@@ -292,12 +306,36 @@
     await renderFolder();
   }
 
+  function syncSelectionToolbar() {
+    const toolbar=$i('ideas-selection-toolbar'); if(!toolbar)return;
+    const count=selectedRecords.size;
+    toolbar.hidden=false;
+    $i('ideas-selected-count').textContent='Выбрано: '+count;
+    $i('ideas-delete-selected').disabled=!count;
+    const boxes=[...$i('ideas-items').querySelectorAll('.ideas-record-select')];
+    $i('ideas-select-all').checked=boxes.length>0&&boxes.every(box=>box.checked);
+    $i('ideas-select-all').indeterminate=boxes.some(box=>box.checked)&&!$i('ideas-select-all').checked;
+  }
+  async function deleteSelectedRecords() {
+    const entries=[...selectedRecords];
+    if(!entries.length)return;
+    if(!confirm('Удалить выбранные элементы ('+entries.length+')? Это действие нельзя отменить.'))return;
+    for(const entry of entries){
+      const split=entry.indexOf(':'),type=entry.slice(0,split),id=entry.slice(split+1);
+      await del(type==='project'?'projects':'topics',id);
+      if(type==='project'&&currentProjectId===id)currentProjectId=null;
+      selectedRecords.delete(entry);
+    }
+    await renderFolder();
+  }
+
   async function renderFolder() {
     if (!currentFolder) return;
     const box = $i('ideas-items');
     const empty = $i('ideas-empty');
     const query = norm($i('ideas-search').value);
     box.replaceChildren();
+    selectedRecords.clear();
 
     let records = [];
     if (currentFolder === 'projects') {
@@ -316,6 +354,7 @@
     });
 
     const hasItems = box.childElementCount > 0;
+    syncSelectionToolbar();
     empty.hidden = hasItems;
     $i('ideas-empty-title').textContent = query
       ? 'Ничего не найдено'
@@ -416,6 +455,8 @@
     });
     $i('ideas-search').addEventListener('input', () => renderFolder().catch(console.warn));
     $i('ideas-add-topic').addEventListener('click', () => addTopicManually().catch(error => alert(error.message)));
+    $i('ideas-delete-selected').addEventListener('click', () => deleteSelectedRecords().catch(error => alert('Не удалось удалить: '+error.message)));
+    $i('ideas-select-all').addEventListener('change', event => { $i('ideas-items').querySelectorAll('.ideas-record-select').forEach(box => { box.checked=event.target.checked; const card=box.closest('[data-record-id]'); if(card){const key=card.dataset.recordType+':'+card.dataset.recordId; event.target.checked?selectedRecords.add(key):selectedRecords.delete(key);} }); syncSelectionToolbar(); });
 
     const segments = $i('segs');
     if (segments) {
