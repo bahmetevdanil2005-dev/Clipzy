@@ -8,7 +8,7 @@
     {key:'science',label:'Наука',topic:'SCIENCE'}
   ];
   const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0};
-  const endpoint='https://api.rss2json.com/v1/api.json?rss_url=';
+  const proxy='https://proxy.cors.dev/';
   const feedUrl=topic=>'https://news.google.com/rss/headlines/section/topic/'+topic+'?hl=ru&gl=US&ceid=US:ru';
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const plain=value=>{
@@ -82,13 +82,23 @@
     if(dot){dot.style.background=online?'#48d597':'#ff858e';dot.style.boxShadow=online?'0 0 12px rgba(72,213,151,.55)':'0 0 12px rgba(255,133,142,.45)'}
   };
   const fetchFeed=async feed=>{
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),14000);
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
     try{
-      const response=await fetch(endpoint+encodeURIComponent(feedUrl(feed.topic))+'&count=35',{signal:controller.signal,cache:'no-store'});
-      if(!response.ok)throw new Error('HTTP '+response.status);
-      const data=await response.json();
-      if(data.status!=='ok'||!Array.isArray(data.items))throw new Error(data.message||'RSS недоступен');
-      return data.items.map(item=>normalize(item,feed)).filter(Boolean);
+      const response=await fetch(proxy+feedUrl(feed.topic),{signal:controller.signal,cache:'no-store',credentials:'omit'});
+      if(!response.ok)throw new Error(response.headers.get('X-Cors-Error')||'HTTP '+response.status);
+      const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+      if(xml.querySelector('parsererror'))throw new Error('Получен некорректный RSS');
+      const entries=[...xml.querySelectorAll('item, entry')];
+      const items=entries.map(entry=>{
+        const text=selector=>entry.querySelector(selector)?.textContent?.trim()||'';
+        const linkNode=entry.querySelector('link[rel="alternate"]')||entry.querySelector('link');
+        const link=linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'';
+        return {
+          title:text('title'),link,pubDate:text('pubDate')||text('published')||text('updated'),
+          author:text('author')||text('creator'),description:text('description')||text('summary')||text('content')
+        };
+      });
+      return items.map(item=>normalize(item,feed)).filter(Boolean);
     }finally{clearTimeout(timeout)}
   };
   const refresh=async()=>{
