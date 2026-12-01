@@ -1,7 +1,7 @@
 <section class="screen" id="create"><div class="wrap">
   <div class="page-header-mount" data-page-header="Создать"></div>
   <div id="err"></div>
-  <div class="prompt-editor">
+  <div class="creation-options two">\n    <label class="field">Длительность видео (сек.)<input type="number" id="videoSeconds" min="5" max="3600" step="1" value="45" inputmode="numeric"></label>\n    <label class="field">Формат кадра<select id="videoRatio"><option value="9:16">9:16 — вертикальный</option><option value="1:1">1:1 — квадратный</option><option value="16:9">16:9 — горизонтальный</option></select></label>\n  </div>\n  <p class="note creation-options-note">Можно задать длительность от 5 секунд до 60 минут. Формат применяется к предпросмотру и скачиваемому файлу.</p>\n  <div class="prompt-editor">
     <div class="prompt-highlight" id="promptHighlight" aria-hidden="true"></div>
     <textarea id="prompt" rows="3" placeholder="О чём видео? Например: почему большинство людей зря платят за подписки" aria-describedby="promptHelp"></textarea>
   </div>
