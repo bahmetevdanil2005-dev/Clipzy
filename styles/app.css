@@ -80,4 +80,7 @@ input[type=text]:focus{border-color:var(--pri)}
 .mrow .th img,.mrow .th video{width:56px;height:56px;object-fit:cover;border-radius:10px;display:block}
 .mrow .mi{flex:1;min-width:0}.mrow .mi b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrow .mi small{color:var(--mut);font-size:11px}.mrow select{padding:7px;font-size:12px;margin-top:6px}
-\n.creation-options{margin:12px 0 4px;gap:10px}.creation-options .field{margin-bottom:4px}.creation-options input{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--txt);font:inherit;font-size:15px;padding:12px;outline:none}.creation-options input:focus{border-color:var(--pri)}.creation-options-note{margin:0 0 12px}\n#vc{height:auto;max-height:62vh;object-fit:contain}\n
+
+.creation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 4px;gap:10px;align-items:end}.creation-options .field{display:block;min-width:0;margin:0}.creation-options .field input,.creation-options .field select{display:block;width:100%;min-width:0;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--txt);font:inherit;font-size:15px;padding:12px;outline:none}.creation-options .field input:focus,.creation-options .field select:focus{border-color:var(--pri)}.creation-options-note{margin:0 0 12px}
+#vc{height:auto;max-height:62vh;object-fit:contain}
+@media(max-width:600px){.creation-options{grid-template-columns:1fr}}
