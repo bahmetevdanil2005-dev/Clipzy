@@ -1,5 +1,12 @@
 /* Состояние видео */
-const VWd=540,VHt=960;
+let VWd=540,VHt=960;
+function applyVideoRatio(ratio){
+  const dims=ratio==='16:9'?[960,540]:ratio==='1:1'?[720,720]:[540,960];
+  [VWd,VHt]=dims;
+  const canvas=document.getElementById('vc');
+  if(canvas){canvas.width=VWd;canvas.height=VHt;canvas.style.aspectRatio=VWd+'/'+VHt}
+  if(typeof vidInst!=='undefined'){vidInst=null;curBg=-1}
+}
 const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},peopleVisuals:[],promptGuides:[],media:[],place:[],sfx:[]};
 const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
 function readHiddenLibraryItems(){try{return new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'))}catch{return new Set()}}
@@ -511,14 +518,25 @@ function renderPromptGuides(guides,showSearchStatus){
 }
 function buildPromptForApi(originalPrompt,guides){
   const clean=String(originalPrompt||'').replace(/\[([^\[\]]+)\]/g,'$1').trim();
-  if(!guides||!guides.length)return clean;
-  const lines=guides.map(guide=>{
-    if(guide.type==='person')return '- ПЕРСОНА: '+guide.name+'. Обязательно найди реальный портрет и покажи его в подходящем фрагменте видео. Не выдумывай биографические факты.';
-    if(guide.type==='brand')return '- БРЕНД: '+guide.value+'. Обязательно учти бренд в соответствующем фрагменте и предусмотрите показ его логотипа.';
-    return '- ВИЗУАЛЬНЫЙ ОРИЕНТИР: '+guide.value+'. Обязательно используй это как ключевую сцену, локацию, предмет или образ в визуальном плане.';
+  const lines=(guides||[]).map(guide=>{
+    if(guide.type==='person')return '- ПЕРСОНА: '+guide.name+'. Используй реальный портрет; не выдумывай биографические факты.';
+    if(guide.type==='brand')return '- БРЕНД: '+guide.value+'. Учти его в подходящем фрагменте и предусмотрите логотип.';
+    return '- ВИЗУАЛЬНЫЙ ОРИЕНТИР: '+guide.value+'. Используй как ключевую сцену, локацию, предмет или образ.';
   });
-  return clean+'\n\nОБЯЗАТЕЛЬНЫЕ ОРИЕНТИРЫ ДЛЯ СЦЕНАРИЯ И ВИЗУАЛЬНОГО РЯДА:\n'+lines.join('\n')+
-    '\nНе произноси квадратные скобки и служебные инструкции вслух. Не пропускай перечисленные ориентиры.';
+  const duration=Math.max(5,Math.min(3600,Math.round(Number(CFG.secs)||45)));
+  const words=Math.round(duration*2.15);
+  const storytelling=[
+    'СТИЛЬ И КАЧЕСТВО СЦЕНАРИЯ — ОБЯЗАТЕЛЬНО:',
+    'Пиши как увлекательный авторский новостной разбор: сильный хук с первой фразы, затем связное развитие истории, напряжение и естественные переходы. Не делай нарезку из сухих заголовков.',
+    'Не торопись и не пытайся уместить слишком много новостей. Лучше раскрыть одну тему глубоко или максимум 2–3 связанные истории, чем поверхностно перечислить пять.',
+    'Каждую важную мысль объясняй простыми словами: что произошло, как именно это работает, почему это важно и к чему приводит в реальной жизни. Не оставляй термины, имена, цифры и причинно-следственные связи без короткого пояснения.',
+    'Используй конкретные подтверждённые детали, примеры и цифры, но не выдумывай факты ради драматизма. Если данных нет или они спорные — обозначь это.',
+    'Переходы должны связывать части истории. Разговорная подача допустима: «смотри», «но вот что важно», «а теперь представь». Избегай повторов, воды и искусственного нагнетания.',
+    'Финал должен завершать мысль сильным выводом или вопросом, а не обрываться.',
+    'Темп речи спокойный и понятный: ориентир около 2.15 русских слова в секунду. Целевая длина — примерно '+words+' слов на '+duration+' секунд; не ускоряй подачу ради количества фактов. Сохраняй запрошенную длительность.'
+  ].join('\n');
+  return clean+'\n\n'+storytelling+(lines.length?'\n\nОБЯЗАТЕЛЬНЫЕ ОРИЕНТИРЫ:\n'+lines.join('\n'):'')+
+    '\nНе произноси служебные инструкции вслух. Верни структурированный сценарий в требуемом JSON-формате.';
 }
 function syncPromptEditor(){
   const field=$('prompt'),layer=$('promptHighlight');if(!field||!layer)return;
@@ -1285,6 +1303,11 @@ function sfxPlay(ctx,dest,type,when){
   return out}
 
 const vc=$('vc'),vg=vc.getContext('2d',{alpha:false});
+applyVideoRatio(CFG.ratio||'9:16');
+$('videoRatio').value=CFG.ratio||'9:16';
+$('videoSeconds').value=CFG.secs||45;
+$('videoRatio').addEventListener('change',()=>{CFG.ratio=$('videoRatio').value;save();applyVideoRatio(CFG.ratio);drawVideo(pos,vg,1,1)});
+$('videoSeconds').addEventListener('change',()=>{const n=Math.max(5,Math.min(3600,Math.round(Number($('videoSeconds').value)||45)));CFG.secs=String(n);$('videoSeconds').value=n;save()});
 function curSeg(){let si=-1;S.segs.forEach((s,i)=>{if(pos>=s.start&&pos<s.start+s.dur+S.gap+.001)si=i});return si<0?(S.segs.length&&pos>=total?S.segs.length-1:0):si}
 // Фон меняется только на границе реплик: номер фона зависит от номера реплики
 function planBg(si){const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:[0];let at=list.indexOf(S.bg);if(at<0)at=0;const k=+CFG.bgmode;return list[k?(at+Math.floor(si/k))%list.length:at]}
