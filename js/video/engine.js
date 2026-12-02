@@ -1136,83 +1136,56 @@ async function translatePhotoQuery(text){
     return Array.isArray(data[0])?data[0].map(part=>part&&part[0]||'').join(' ').trim():source;
   }catch(error){console.warn('Photo query translation unavailable:',error);return source}
 }
-async function searchCommonsPhoto(segment,index){
-  const original=photoSearchTerms(segment.text);
-  if(!original)return null;
+async function searchInternetPhotos(segment,index){
   const translated=await translatePhotoQuery(String(segment.text||'').slice(0,420));
-  const terms=photoSearchTerms(translated)||original;
-  const words=[...new Set(terms.split(/\s+/).filter(Boolean))];
-  const queries=[...new Set([
-    terms,
-    words.slice(0,7).join(' '),
-    words.slice(0,4).join(' '),
-    words.slice(0,2).join(' ')
-  ].filter(q=>q&&q.length>2))].slice(0,4);
-  const found=new Map();
-  for(const query of queries){
-    const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
-      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'30',
-      prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1400'});
-    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
-    if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
-    const data=await response.json();
-    if(data.error)throw new Error('Wikimedia Commons: '+(data.error.info||data.error.code));
-    Object.values(data.query&&data.query.pages||{}).forEach(page=>{
-      const info=page.imageinfo&&page.imageinfo[0];if(!info||!info.thumburl)return;
-      if(!String(info.mime||'').startsWith('image/'))return;
-      const width=Number(info.width)||0,height=Number(info.height)||0;
-      if(width<480||height<320)return;
-      const score=scoreCommonsPhoto(page,terms);
-      const old=found.get(page.title);
-      if(!old||score>old.score)found.set(page.title,{page,info,score});
-    });
-    if(found.size>=45)break;
-  }
-  const candidates=[...found.values()].filter(item=>item.score>=17)
-    .sort((a,b)=>b.score-a.score).slice(0,24);
-  for(const candidate of candidates){
-    const {page,info}=candidate,meta=info.extmetadata||{};
+  const terms=photoSearchTerms(translated)||photoSearchTerms(segment.text);
+  if(!terms)return [];
+  const response=await fetch('https://video-radar-api.bahmetev2005.workers.dev/photos',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({query:terms,num:8,gl:'us',hl:'en'})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.error)throw new Error(data.error||'Ошибка поиска изображений: HTTP '+response.status);
+  const loaded=[];
+  for(const item of Array.isArray(data.images)?data.images:[]){
+    const url=item.imageUrl||item.thumbnailUrl;
+    if(!String(url).startsWith('http'))continue;
     try{
-      const image=await loadCorsImage(info.thumburl);
-      const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
-      return {type:'image',url:info.thumburl,el:image,desc:String(page.title||'').replace(/^File:/,''),
-        dur:0,sourceUrl,license:commonsMetaValue(meta,'LicenseShortName'),
-        artist:commonsMetaValue(meta,'Artist'),external:true,segmentIndex:index,matchScore:candidate.score};
-    }catch(error){console.warn('Commons image skipped:',page.title,error)}
+      const image=await loadCorsImage(url);
+      loaded.push({el:image,url,desc:item.title||terms,sourceUrl:item.sourceUrl||'',source:item.source||'',width:item.width||image.naturalWidth,height:item.height||image.naturalHeight});
+      if(loaded.length>=3)break;
+    }catch(error){console.warn('Image result skipped:',url,error)}
   }
-  return null;
+  return loaded;
 }
 $('photoSearch').onclick=async()=>{
   const button=$('photoSearch'),note=$('photoSearchNote');
   if(!S.segs.length){note.textContent='Сначала создай сценарий.';return}
   button.disabled=true;button.textContent='Ищу фотографии…';
-  // Одна отдельная фотография для каждой реплики, без прежнего ограничения в 8 кадров.
   const targets=S.segs.map((sg,i)=>({sg,i,terms:photoSearchTerms(sg.text)})).filter(x=>x.terms);
   const existing=new Set(S.media.filter(m=>m.external&&Number.isInteger(m.segmentIndex)).map(m=>m.segmentIndex));
   const queue=targets.filter(x=>!existing.has(x.i));
   let added=0,failed=0,next=0,lastError='';
-  note.textContent='Подбираю фотографии для '+queue.length+' реплик. Перевожу запросы на английский и проверяю совпадения…';
+  note.textContent='Ищу фотографии в Google Картинках для '+queue.length+' сцен…';
   const worker=async()=>{
     while(next<queue.length){
       const target=queue[next++];
       try{
-        const media=await searchCommonsPhoto(target.sg,target.i);
-        if(!media){failed++;continue}
+        const photos=await searchInternetPhotos(target.sg,target.i);
+        if(!photos.length){failed++;continue}
+        const media={type:'image',url:photos[0].url,el:photos[0].el,gallery:photos,desc:photos[0].desc,dur:0,external:true,segmentIndex:target.i,sourceUrl:photos[0].sourceUrl};
         S.media.push(media);
         S.place.push({m:media,sg:target.sg,segmentIndex:target.i,span:1,mode:'card',enter:'pop'});
-        added++;
-        note.textContent='Подобрано фотографий: '+added+' из '+queue.length+'…';
+        added++;note.textContent='Найдено сцен: '+added+' из '+queue.length+'…';
         renderMedia();compute();
-      }catch(error){failed++;lastError=error&&error.message||String(error);console.warn('Photo search failed:',error)}
+      }catch(error){failed++;lastError=error&&error.message||String(error);console.warn('Internet image search failed:',error)}
     }
   };
   await Promise.all([worker(),worker(),worker()]);
   renderMedia();compute();
   note.textContent=added
-    ?'Добавлено фотографий: '+added+' из '+queue.length+' реплик.'+(failed?' Для '+failed+' реплик точного совпадения не найдено.':' Для каждой реплики найдено фото.')+' Источники и лицензии указаны в списке медиа.'
-    :lastError
-      ?'Не удалось выполнить поиск: '+lastError+'. Проверь подключение к интернету и попробуй ещё раз.'
-      :'Подходящих фотографий не найдено. Попробуй уточнить текст реплик.';
+    ?'Добавлено фотоподборок: '+added+' из '+queue.length+' сцен. В каждой подборке до 3 фотографий из Google Картинок.'+(failed?' Не удалось подобрать фото для '+failed+' сцен.':'')
+    :lastError?'Поиск не выполнен: '+lastError+'. Проверь секрет SERPER_API_KEY в Cloudflare и попробуй ещё раз.':'По этим репликам не нашлось фотографий. Уточни названия людей, компаний или событий.';
   button.disabled=false;button.textContent='Найти реальные фотографии в интернете';
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
 };
@@ -1290,6 +1263,21 @@ function drawVisual(g,w,h,v,pos){
   const age=Math.max(0,pos-visualStart),out=Math.max(0,Math.min(1,(visualEnd-pos)/.25)),P=enterP(v.mode==='full'?'zoom':v.enter,age,w,h);
   g.save();g.globalAlpha=Math.max(0,Math.min(1,P.a))*out;
   if(v.kind==='media'){
+    const gallery=Array.isArray(v.m.gallery)?v.m.gallery.filter(item=>item&&item.el):[];
+    if(gallery.length>1&&v.mode!=='full'){
+      const count=Math.min(3,gallery.length),cy=v.zone==='bottom'?h*.73:h*.27;
+      const gap=12,dw=Math.min(w*.27,(w*.84-gap*(count-1))/count),dh=Math.min(h*.25,dw*1.22),r=Math.min(22,dh*.09);
+      g.translate(w/2+P.tx,cy+P.ty);g.scale(P.s*P.sx,P.s);
+      const totalW=count*dw+(count-1)*gap;
+      gallery.slice(0,count).forEach((item,i)=>{
+        const x=-totalW/2+i*(dw+gap),y=-dh/2,el=item.el,[iw,ih]=natSize(el);
+        if(!iw||!ih)return;
+        g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=24;rr(g,x,y,dw,dh,r);g.fillStyle='#000';g.fill();g.shadowBlur=0;
+        g.save();rr(g,x,y,dw,dh,r);g.clip();const sc=Math.max(dw/iw,dh/ih);g.drawImage(el,x+(dw-iw*sc)/2,y+(dh-ih*sc)/2,iw*sc,ih*sc);g.restore();
+        rr(g,x,y,dw,dh,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.35)';g.stroke();g.restore();
+      });
+      g.restore();return;
+    }
     const el=v.m.el;if(el.tagName==='VIDEO')syncVideo(el,pos-s0.start);
     const [iw,ih]=natSize(el);if(!iw){g.restore();return}
     if(v.mode==='full'){const sc=Math.max(w/iw,h/ih)*(1+.06*Math.min(1,age/6));
