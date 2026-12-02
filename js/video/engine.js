@@ -1678,6 +1678,27 @@ function decodePCM(b64){
   const bin=atob(b64),n=bin.length>>1,f=new Float32Array(n);
   for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;f[i]=v/32768}
   return f}
+function splitTTSChunks(text,maxLength=6000){
+  const chunks=[];let rest=String(text||'').trim();
+  while(rest.length>maxLength){
+    let cut=Math.max(rest.lastIndexOf('\n',maxLength),rest.lastIndexOf(' ',maxLength));
+    if(cut<maxLength*.6)cut=maxLength;
+    chunks.push(rest.slice(0,cut).trim());rest=rest.slice(cut).trim();
+  }
+  if(rest)chunks.push(rest);
+  return chunks;
+}
+async function synthesizeSpeech(text,voice,onProgress){
+  const chunks=splitTTSChunks(text),audio=[];
+  for(let i=0;i<chunks.length;i++){
+    const d=await api('/tts',{text:chunks[i],voice});
+    audio.push(decodePCM(d.pcm));
+    if(onProgress)onProgress(i+1,chunks.length);
+  }
+  const length=audio.reduce((sum,part)=>sum+part.length,0),joined=new Float32Array(length);
+  let offset=0;for(const part of audio){joined.set(part,offset);offset+=part.length}
+  return joined;
+}
 function splitSpeech(f,segs){
   const W=240,n=Math.floor(f.length/W),E=new Float32Array(n);
   for(let j=0;j<n;j++){let q=0;for(let k=j*W;k<(j+1)*W;k++)q+=f[k]*f[k];E[j]=Math.sqrt(q/W)}
@@ -1723,8 +1744,7 @@ $('tts').onclick=async()=>{
   b.disabled=true;b.textContent='Озвучиваю весь сценарий…';bar.style.display='block';bar.firstChild.style.width='70%';
   try{
     const text=segs.map(x=>{const t=x.text.trim();return /[.!?…]$/.test(t)?t:t+'.'}).join('\n\n');
-    const d=await api('/tts',{text,voice:CFG.voice});          // один запрос на весь сценарий
-    S.pcm=decodePCM(d.pcm);S.hasTTS=true;
+    S.pcm=await synthesizeSpeech(text,CFG.voice,(done,total)=>{bar.firstChild.style.width=(70+done/total*25)+'%';b.textContent=total>1?'Озвучиваю фрагмент '+done+' из '+total+'…':'Озвучиваю весь сценарий…'});S.hasTTS=true;
     const r=splitSpeech(S.pcm,segs);segs.forEach(makeSlice);compute();
     $('ttsNote').textContent=r.approx
       ?'Озвучено одним запросом. Паузы между фразами в записи неочевидны, поэтому границы поставлены приблизительно. Проверь на слух и подвинь кнопками ‹ › у реплики, если слова ушли в соседнюю.'
