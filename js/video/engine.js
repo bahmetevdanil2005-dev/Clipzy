@@ -983,7 +983,7 @@ function loadCorsImage(url){
     const timer=setTimeout(()=>{image.src='';finish(new Error('Истёк тайм-аут загрузки изображения'))},10000);
     image.crossOrigin='anonymous';
     image.onload=()=>finish();
-    image.onerror=()=>finish(new Error('Браузер не смог загрузить изображение из Wikimedia Commons'));
+    image.onerror=()=>finish(new Error('Браузер не смог загрузить изображение'));
     image.src=url;
   });
 }
@@ -1590,7 +1590,7 @@ $('gen').onclick=async()=>{
   S.promptGuides=parsePromptGuides(prompt);renderPromptGuides(S.promptGuides,false);
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
-    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:availableIcons(),visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
+    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,ratio:CFG.ratio||'9:16',bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:availableIcons(),visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]&&!isLibraryItemHidden('icon:'+s.icon)?s.icon:'',ui:UI[s.ui]&&!isLibraryItemHidden('ui:'+s.ui)?s.ui:'',fx:FX[s.fx]&&!isLibraryItemHidden('fx:'+s.fx)?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
