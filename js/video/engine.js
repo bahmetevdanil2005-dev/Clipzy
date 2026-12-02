@@ -1673,7 +1673,7 @@ $('aiEditApply').onclick=async()=>{
   finally{btn.disabled=false;btn.textContent='Применить правки'}
 };
 
-/* Озвучка: ВЕСЬ сценарий одним запросом, затем нарезка на реплики по паузам */
+/* Озвучка: длинный текст делится на допустимые для Gemini фрагменты, затем режется по паузам */
 function decodePCM(b64){
   const bin=atob(b64),n=bin.length>>1,f=new Float32Array(n);
   for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;f[i]=v/32768}
