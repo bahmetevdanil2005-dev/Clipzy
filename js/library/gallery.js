@@ -13,7 +13,7 @@ window.clipzyRegisterLibraryItem=(el,id)=>{
   btn.addEventListener('click',event=>{
     event.preventDefault();event.stopPropagation();
     if(!confirm('Удалить этот элемент из Библиотеки? Его можно будет вернуть очисткой данных библиотеки в этом браузере.'))return;
-    libHidden.add(id);localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...libHidden]));if(id.startsWith('bg:')&&window.clipzyHideBackground)window.clipzyHideBackground(id);el.remove();
+    libHidden.add(id);localStorage.setItem(LIB_HIDDEN_KEY,JSON.stringify([...libHidden]));window.dispatchEvent(new CustomEvent('clipzy-library-item-deleted',{detail:{id}}));if(id.startsWith('bg:')&&window.clipzyHideBackground)window.clipzyHideBackground(id);el.remove();
   });
   el.appendChild(btn);return true;
 };
