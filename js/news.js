@@ -193,7 +193,7 @@
       'Верни строго JSON-объект без Markdown и без текста вокруг: {"topic":"короткое название темы, максимум 15 слов","description":"2–3 коротких предложения о том, как интересно подать новость"}. В description дай именно концепцию подачи, а не реплики диктора. Не добавляй сценарий, таймкоды, полный план или несколько вариантов.'
     ].join('\n\n');
     try{
-      const response=await fetch('https://video-radar-api.bahmetevdanil2005.workers.dev/idea',{
+      const response=await fetch(API+'/idea',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({prompt})
       });
