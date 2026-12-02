@@ -42,7 +42,7 @@ window.clipzyHideBackground=(id)=>{const i=Number(String(id).slice(3));if(!Numbe
   if(S.bg===i){const next=AVAILABLE_BG_INDICES[0];if(next!==undefined)selectBg(next)}
 }
 
-let assetLoadPromise=Promise.resolve();
+let assetLoadPromise=Promise.resolve(),visualAssetsReady=true;
 let vidInst=null,curBg=-1,total=0,pos=0,playing=false,t0=0,srcs=[],AC=null,exporting=false,offline=false;
 const getAC=()=>{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -1495,7 +1495,7 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   g.shadowBlur=0;g.globalAlpha=1;
   const personVisual=S.peopleVisuals.find(item=>pos>=item.startAt&&pos<=item.endAt);
   const activeScene=S.segs.find(item=>{const scene=item.vis;if(!scene||(scene.kind!=='ui'&&scene.kind!=='fx')||scene.si!==S.segs.indexOf(item))return false;return pos>=S.segs[scene.si].start&&pos<=scene.endAt});
-  const v=personVisual||(activeScene&&activeScene.vis)||(sg&&sg.vis),full=v&&v.mode==='full'&&v.kind==='media';
+  const v=visualAssetsReady?(personVisual||(activeScene&&activeScene.vis)||(sg&&sg.vis)):null,full=v&&v.mode==='full'&&v.kind==='media';
   if(!full&&+CFG.dim>0){g.fillStyle='rgba(0,0,0,'+(CFG.dim/100)+')';g.fillRect(0,0,VWd,VHt)}   // затемнение фона для читаемости текста
   S.media.forEach(m=>{if(m.type==='video'&&(!v||v.m!==m)&&!m.el.paused)m.el.pause()});
   if(v&&!v.broken)safe(g,K,()=>drawVisual(g,VWd,VHt,v,pos),'элемент «'+(v.name||v.kind)+'»',v);
@@ -1613,9 +1613,10 @@ $('gen').onclick=async()=>{
     S.place=[];S.hasTTS=false;S.title=d.title||'';animSeq.length=0;
     $('vtitle').textContent=S.title;$('result').hidden=false;
     const bi=AVAILABLE_BG_INDICES.find(i=>BACKGROUNDS[i].name===d.background);selectBg(bi!==undefined?bi:S.bg);
-    pos=0;renderSegs();
+    pos=0;renderSegs();visualAssetsReady=false;
     if(window.ClipzyIdeas){try{await window.ClipzyIdeas.startProject(prompt)}catch(storageError){console.warn('Сценарий создан, но не сохранён в папку «Идеи»:',storageError)}}
-    $('result').scrollIntoView({behavior:'smooth'});assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);placeMedia();
+    $('result').scrollIntoView({behavior:'smooth'});assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);
+    await Promise.all([assetLoadPromise,placeMedia()]);compute();visualAssetsReady=true;
     if(CFG.fx!=='0'){const none=!S.segs.some(s=>s.ui||s.fx||s.icon);
       if(CFG.vis==='local'||d.visualsError||none){applyVisuals(localVisuals(S.segs));updateChips();compute();
         setVisNote(CFG.vis==='local'?'Визуальные элементы подобраны по тексту, без запроса к нейросети.':'Нейросеть не успела подобрать визуальные элементы ('+(/429|квот/i.test(d.visualsError||'')?'лимит ключа Gemini':'ошибка запроса')+'), поэтому я подобрал их по тексту. Кнопка «Подобрать нейросетью» повторит попытку.')}
@@ -1671,8 +1672,8 @@ $('aiEditApply').onclick=async()=>{
     const bi=AVAILABLE_BG_INDICES.find(i=>BACKGROUNDS[i].name===d.background);
     if(bi!==undefined)selectBg(bi);
     renderSegs();pos=0;
-    assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);
-    await assetLoadPromise;
+    visualAssetsReady=false;assetLoadPromise=Promise.allSettled([loadLogos(),loadPeople()]);
+    await assetLoadPromise;compute();visualAssetsReady=true;
     if(CFG.fx!=='0'&&(CFG.vis==='local'||d.visualsError||!next.some(x=>x.ui||x.fx||x.icon))){
       applyVisuals(localVisuals(S.segs));updateChips();compute();
     }else{updateChips();compute()}
