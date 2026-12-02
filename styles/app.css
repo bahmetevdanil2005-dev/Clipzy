@@ -84,3 +84,14 @@ input[type=text]:focus{border-color:var(--pri)}
 .creation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 4px;gap:10px;align-items:end}.creation-options .field{display:block;min-width:0;margin:0}.creation-options .field input,.creation-options .field select{display:block;width:100%;min-width:0;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--txt);font:inherit;font-size:15px;padding:12px;outline:none}.creation-options .field input:focus,.creation-options .field select:focus{border-color:var(--pri)}.creation-options-note{margin:0 0 12px}
 #vc{height:auto;max-height:62vh;object-fit:contain}
 @media(max-width:600px){.creation-options{grid-template-columns:1fr}}
+
+/* Редактор визуала каждой сцены */
+.scene-editor-toggle{align-self:flex-start;margin-top:2px;padding:8px 11px;font-size:12px}
+.scene-editor{margin-top:8px;padding:12px;border:1px solid color-mix(in srgb,var(--pri) 28%,transparent);border-radius:12px;background:rgba(0,240,255,.035)}
+.scene-editor[hidden]{display:none}
+.scene-editor .field{margin-bottom:8px;font-size:12px}
+.scene-editor .field:last-child{margin-bottom:0}
+.scene-editor .two{gap:8px;align-items:end}
+.scene-editor input[type=range]{margin:7px 0}
+.scene-editor select{font-size:13px;padding:9px}
+@media(max-width:520px){.seg{flex-wrap:wrap}.seg .mid{flex-basis:calc(100% - 34px)}.seg .side{margin-left:30px;flex-direction:row;flex-wrap:wrap;min-width:0}.scene-editor .two{grid-template-columns:1fr}}
