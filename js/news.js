@@ -18,7 +18,7 @@
   const feedUrl=feed=>{
     const days=state.period==='all'?3650:Number(state.period)||30;
     const after=new Date(Date.now()-days*86400000);
-    const query=(feedQueries[feed.key]||feedQueries.world)+' after:'+dateKey(after);
+    const query=(feedQueries[feed.key]||feedQueries.world)+' after:'+(state.from||dateKey(after))+(state.to?' before:'+dateKey(new Date(new Date(state.to+'T00:00:00').getTime()+86400000)):'');
     return 'https://news.google.com/rss/search?q='+encodeURIComponent(query)+'&hl=ru&gl=US&ceid=US:ru';
   };
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -241,8 +241,8 @@
   $('news-search').addEventListener('input',event=>{state.query=event.target.value.trim();state.visible=40;render()});
   $('news-sort').addEventListener('change',event=>{state.sort=event.target.value;render()});
   $('news-period').addEventListener('change',event=>{state.period=event.target.value;state.from='';state.to='';$('news-from').value='';$('news-to').value='';refresh()});
-  $('news-from').addEventListener('change',event=>{state.from=event.target.value;state.period='custom';render()});
-  $('news-to').addEventListener('change',event=>{state.to=event.target.value;state.period='custom';render()});
+  $('news-from').addEventListener('change',event=>{state.from=event.target.value;state.period='custom';$('news-period').value='custom';refresh()});
+  $('news-to').addEventListener('change',event=>{state.to=event.target.value;state.period='custom';$('news-period').value='custom';refresh()});
   $('news-load-more').addEventListener('click',()=>{state.visible+=40;render()});
   $('news-idea-generate').addEventListener('click',()=>generateIdea());
   $('news-list').addEventListener('click',event=>{
