@@ -195,7 +195,7 @@
     try{
       const response=await fetch('https://video-radar-api.bahmetevdanil2005.workers.dev/script',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt,tone:'energetic',seconds:15,bgs:[],ad:null,icons:[],visuals:false})
+        body:JSON.stringify({prompt})
       });
       let data={};try{data=await response.json()}catch(error){throw new Error('ИИ вернул некорректный ответ')}
       if(!response.ok||data.error)throw new Error(data.error||'Не удалось получить идею от ИИ');
