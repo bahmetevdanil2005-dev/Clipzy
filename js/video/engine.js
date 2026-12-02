@@ -1090,61 +1090,87 @@ async function placeMedia(){
   renderMedia();compute();if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 /* Поиск реальных фотографий для реплик — Wikimedia Commons API */
 function photoSearchTerms(text){
-  const stop=new Set('это этот эта эти как что чтобы если когда тогда также уже ещё или для при про над под без после перед между потому очень можно будет были быть есть его её они она оно мы вы ты я их мне нас вам ваш свой такой такой же где кто чем почему который которая которые одного одной'.split(' '));
-  return String(text||'').toLocaleLowerCase('ru').replace(/https?:\/\/\S+/g,' ')
-    .replace(/[^а-яёa-z0-9\s-]/gi,' ').split(/\s+/)
-    .filter(w=>w.length>3&&!stop.has(w)).slice(0,7).join(' ');
+  const stop=new Set('это этот эта эти как что чтобы если когда тогда также уже ещё или для при про над под без после перед между потому очень можно будет были быть есть его её они она оно мы вы ты я их мне нас вам ваш свой такой же где кто чем почему который которая которые одного одной'.split(' '));
+  return String(text||'').replace(/https?:\/\/\S+/g,' ')
+    .replace(/\[[^\]]*\]/g,' $& ')
+    .replace(/[^а-яёa-z0-9\s-]/gi,' ').toLocaleLowerCase('ru')
+    .split(/\s+/).filter(w=>w.length>2&&!stop.has(w)).slice(0,9).join(' ');
 }
 function commonsMetaValue(meta,key){
   const value=meta&&meta[key]&&meta[key].value||'';
-  return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim().slice(0,220);
+  return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim().slice(0,500);
+}
+function photoSearchWords(value){
+  return String(value||'').toLocaleLowerCase('ru').replace(/[^а-яёa-z0-9]+/gi,' ')
+    .split(/\s+/).filter(w=>w.length>2);
+}
+function scoreCommonsPhoto(page,terms){
+  const info=page.imageinfo&&page.imageinfo[0]||{},meta=info.extmetadata||{};
+  const title=String(page.title||'').replace(/^File:/,' ');
+  const description=[commonsMetaValue(meta,'ImageDescription'),commonsMetaValue(meta,'ObjectName'),
+    commonsMetaValue(meta,'Categories'),commonsMetaValue(meta,'Credit')].join(' ');
+  const haystack=photoSearchWords(title+' '+description);
+  const unique=[...new Set(photoSearchWords(terms))];
+  if(!unique.length)return 0;
+  const matches=unique.filter(word=>haystack.some(item=>item===word||item.startsWith(word)||word.startsWith(item)));
+  const titleWords=photoSearchWords(title);
+  const titleMatches=unique.filter(word=>titleWords.some(item=>item===word||item.startsWith(word)||word.startsWith(item)));
+  const ratio=matches.length/unique.length;
+  let score=ratio*70+(titleMatches.length/unique.length)*35;
+  if(matches.length>=2)score+=8;
+  if(/photograph|photo of|portrait|press photo|event|conference|interview|building|office|hospital|laboratory|factory|robot|city|street/i.test(title+' '+description))score+=8;
+  if(/logo|logotype|icon|symbol|flag|coat of arms|diagram|chart|map|drawing|illustration|render|clipart|screenshot|poster/i.test(title+' '+description))score-=24;
+  if(/artificial intelligence|machine learning|computer-generated|cgi/i.test(description)&&!unique.some(w=>/ии|ai|робот|искусствен|intelligence|robot/.test(w)))score-=10;
+  const area=(Number(info.width)||0)*(Number(info.height)||0);
+  score+=Math.min(8,Math.log10(Math.max(1,area))*1.15);
+  return score;
 }
 async function searchCommonsPhoto(segment,index){
   const terms=photoSearchTerms(segment.text);
   if(!terms)return null;
   const words=terms.split(/\s+/).filter(Boolean);
-  const queries=[...new Set([
-    terms,
-    words.slice(0,4).join(' '),
-    words.slice(0,2).join(' '),
-    words[0]
-  ].filter(q=>q&&q.length>2))];
-  const found=new Map();
-  for(const query of queries){
+  const translations={
+    'искусственный интеллект':'artificial intelligence','нейросеть':'artificial intelligence',
+    'медицина':'medicine','врач':'doctor','врачи':'doctors','больница':'hospital',
+    'робот':'robot','роботы':'robots','автомобиль':'car','автомобили':'cars',
+    'компания':'company','телефон':'smartphone','сервер':'server','серверы':'servers',
+    'космос':'space','экономика':'economy','президент':'president','учёный':'scientist',
+    'ученый':'scientist','технология':'technology','технологии':'technology'
+  };
+  const queries=[terms,words.slice(0,5).join(' '),words.slice(0,3).join(' '),
+    ...Object.entries(translations).filter(([ru])=>terms.includes(ru)).map(([,en])=>en)]
+    .filter(Boolean);
+  const uniqueQueries=[...new Set(queries)].slice(0,6),found=new Map();
+  for(const query of uniqueQueries){
     const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
-      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'15',
+      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'20',
       prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1400'});
     const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
     if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
     const data=await response.json();
     if(data.error)throw new Error('Wikimedia Commons: '+(data.error.info||data.error.code));
-    const pages=Object.values(data.query&&data.query.pages||{});
-    pages.forEach(page=>{
+    Object.values(data.query&&data.query.pages||{}).forEach(page=>{
       const info=page.imageinfo&&page.imageinfo[0];if(!info||!info.thumburl)return;
       if(!String(info.mime||'').startsWith('image/'))return;
-      const title=String(page.title||'').replace(/^File:/,'');
-      const meta=info.extmetadata||{};
       const width=Number(info.width)||0,height=Number(info.height)||0;
-      if(width<320||height<240)return;
-      const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
-      const score=(width*height)+(/jpg|jpeg/i.test(title)?100000:0);
+      if(width<480||height<320)return;
+      const score=scoreCommonsPhoto(page,terms);
       const old=found.get(page.title);
-      if(!old||score>old.score)found.set(page.title,{
-        title,thumb:info.thumburl,sourceUrl,
-        license:commonsMetaValue(meta,'LicenseShortName'),
-        artist:commonsMetaValue(meta,'Artist'),width,height,score
-      });
+      if(!old||score>old.score)found.set(page.title,{page,info,score});
     });
-    if(found.size>=12)break;
+    if(found.size>=30)break;
   }
-  const candidates=[...found.values()].sort((a,b)=>b.score-a.score).slice(0,18);
+  const candidates=[...found.values()].filter(item=>item.score>=23)
+    .sort((a,b)=>b.score-a.score).slice(0,20);
   for(const candidate of candidates){
+    const {page,info}=candidate,meta=info.extmetadata||{};
     try{
-      const image=await loadCorsImage(candidate.thumb);
-      return {type:'image',url:candidate.thumb,el:image,desc:candidate.title,dur:0,
-        sourceUrl:candidate.sourceUrl,license:candidate.license,artist:candidate.artist,
-        external:true,segmentIndex:index};
-    }catch(error){console.warn('Commons image skipped:',candidate.title,error)}
+      const image=await loadCorsImage(info.thumburl);
+      const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
+      return {type:'image',url:info.thumburl,el:image,desc:String(page.title||'').replace(/^File:/,''),
+        dur:0,sourceUrl,license:commonsMetaValue(meta,'LicenseShortName'),
+        artist:commonsMetaValue(meta,'Artist'),external:true,segmentIndex:index,matchScore:candidate.score};
+    }catch(error){console.warn('Commons image skipped:',page.title,error)}
   }
   return null;
 }
@@ -1165,7 +1191,7 @@ $('photoSearch').onclick=async()=>{
       try{
         const media=await searchCommonsPhoto(target.sg,target.i);
         if(!media){failed++;continue}
-        S.media.push(media);S.place.push({m:media,sg:target.sg,span:1,mode:'full',enter:'zoom'});added++;
+        S.media.push(media);S.place.push({m:media,sg:target.sg,span:1,mode:'card',enter:'pop'});added++;
         note.textContent='Найдено фотографий: '+added+' из '+queue.length+'…';
         renderMedia();compute();
       }catch(error){failed++;lastError=error&&error.message||String(error);console.warn('Photo search failed:',error)}
