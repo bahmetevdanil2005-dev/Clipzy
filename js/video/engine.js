@@ -135,7 +135,7 @@ function renderSegs(){
       <div class="scene-editor" hidden>
         <label class="field">Иконка сцены<select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select></label>
         <div class="two">
-          <label class="field">Расположение<select data-a="icon-position"><option value="top">Сверху</option><option value="bottom">Снизу</option></select></label>
+          <label class="field">Расположение<select data-a="icon-position"><option value="auto">Автоматически</option><option value="top">Сверху</option><option value="bottom">Снизу</option></select></label>
           <label class="field">Размер <b data-role="icon-scale-label">${Math.round((Number(sg.iconScale)||1)*100)}%</b><input data-a="icon-scale" type="range" min="0.5" max="1.8" step="0.05" value="${Number(sg.iconScale)||1}"></label>
         </div>
       </div>
@@ -145,7 +145,7 @@ function renderSegs(){
     <div class="row"><button data-a="bl" title="Граница с следующей репликой раньше">‹</button><span>граница</span><button data-a="br" title="Граница с следующей репликой позже">›</button></div></div></div>`).join('');
   document.querySelectorAll('#segs .seg').forEach((row,i)=>{
     const sg=S.segs[i],sel=row.querySelector('[data-a="icon"]'),place=row.querySelector('[data-a="icon-position"]');
-    if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'top';
+    if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'auto';
   });
   compute();updateChips();renderMedia()}
 $('segs').addEventListener('input',e=>{
@@ -178,7 +178,7 @@ $('segs').addEventListener('click',e=>{
 $('segs').addEventListener('change',e=>{
   const row=e.target.closest('.seg');if(!row)return;const sg=S.segs[+row.dataset.i];
   if(e.target.dataset.a==='icon'){sg.icon=e.target.value;updateChips();compute();drawVideo(pos)}
-  if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value;compute();drawVideo(pos)}
+  if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value==='auto'?'':e.target.value;compute();drawVideo(pos)}
 });
 $('segs').addEventListener('input',e=>{
   if(e.target.dataset.a!=='icon-scale')return;const row=e.target.closest('.seg');if(!row)return;
