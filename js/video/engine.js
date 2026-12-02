@@ -1341,12 +1341,15 @@ function planBg(si){const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:
 const seenErr=new Set();
 function reportErr(e,what){console.error(what,e);const m='Ошибка отрисовки ('+what+'): '+(e&&e.message||e)+'. Продолжаю без этого элемента.';
   if(seenErr.has(m))return;seenErr.add(m);const el=$('err');el.textContent=m;el.style.display='block'}
-function safe(g,K,fn,what,obj){   // сбой одного элемента не должен останавливать весь кадр или весь ролик
-  try{fn();return true}catch(e){reportErr(e,what);if(obj)obj.broken=true;
-    try{g.canvas.width=g.canvas.width}catch(x){}   // сбрасывает и незакрытые clip/save внутри упавшей отрисовки
-    g.setTransform(K,0,0,K,0,0);g.globalAlpha=1;g.shadowBlur=0;g.fillStyle=BG;g.fillRect(0,0,VWd,VHt);return false}}
+function safe(g,K,fn,what,obj){   // изолируем сбой слоя: не очищаем холст, чтобы не было вспышки пустого кадра
+  g.save();
+  try{fn();return true}
+  catch(e){reportErr(e,what);if(obj)obj.broken=true;return false}
+  finally{g.restore()}}
 window.addEventListener('error',e=>reportErr(e.error||e,'скрипт'));window.addEventListener('unhandledrejection',e=>reportErr(e.reason,'запрос'));
 function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масштаб (для экспорта в 720p/1080p), steps — сколько раз «шагнуть» фон за кадр
+  // Каждый кадр начинаем с чистого состояния Canvas: эффекты предыдущего слоя не протекают в следующий.
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';g.filter='none';g.shadowBlur=0;g.setLineDash([]);g.lineDashOffset=0;
   const si=curSeg(),sg=S.segs[si],b=planBg(Math.max(0,si));
   if(!vidInst||b!==curBg){curBg=b;vidInst=BACKGROUNDS[b].create(VWd,VHt)}
   g.setTransform(K,0,0,K,0,0);g.globalAlpha=1;g.shadowBlur=0;
