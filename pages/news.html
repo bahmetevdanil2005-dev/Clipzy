@@ -16,6 +16,12 @@
       </div>
       <label class="news-search"><span>⌕</span><input id="news-search" type="search" placeholder="Найти событие…" autocomplete="off"></label>
     </div>
+    <div class="news-filters" aria-label="Фильтры новостей">
+      <label>Период<select id="news-period"><option value="7">Последние 7 дней</option><option value="30" selected>Последние 30 дней</option><option value="90">Последние 3 месяца</option><option value="all">Весь доступный архив</option></select></label>
+      <label>Сортировка<select id="news-sort"><option value="newest">Сначала свежие</option><option value="oldest">Сначала старые</option><option value="relevance">По важности</option></select></label>
+      <label>С даты<input id="news-from" type="date"></label>
+      <label>По дату<input id="news-to" type="date"></label>
+    </div>
     <section class="news-idea-panel" aria-label="Идея ролика от ИИ">
       <div class="news-idea-heading"><div><span class="news-section-kicker">CLIPZY AI · CREATIVE RADAR</span><h3>Идея для следующего ролика</h3><p>ИИ изучит свежие новости выбранной категории и предложит одну цепляющую тему. Без сценария.</p></div><span class="news-idea-spark">✦</span></div>
       <button class="news-idea-generate" id="news-idea-generate" type="button"><span>✦</span> Предложить тему</button>
@@ -25,7 +31,8 @@
     <div class="news-featured" id="news-featured"></div>
     <div class="news-section-head"><div><span class="news-section-kicker">LATEST SIGNALS</span><h3>Лента событий</h3></div><span id="news-count" class="news-count">—</span></div>
     <div class="news-list" id="news-list"></div>
+    <button class="news-load-more" id="news-load-more" type="button" hidden>Показать ещё</button>
     <div class="news-empty" id="news-empty" hidden><b>Пока нет доступных новостей</b><p>Попробуй обновить ленту чуть позже. Источники временно могут не отвечать.</p><button class="news-refresh" type="button" data-news-retry>Повторить загрузку</button></div>
-    <p class="news-footnote">Лента собирается из Google News RSS и обновляется примерно раз в 3 минуты. Время публикации указано по данным источника. Срочность — автоматическая оценка Clipzy, а не редакционный факт.</p>
+    <p class="news-footnote">Лента собирается из доступных публикаций Google News RSS. Архив и количество результатов зависят от того, что отдают RSS-источники. Время публикации указано по данным источника. Срочность — автоматическая оценка Clipzy, а не редакционный факт.</p>
   </div>
 </section>
