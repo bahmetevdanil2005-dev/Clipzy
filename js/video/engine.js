@@ -71,7 +71,7 @@ function compute(){
     const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+UI_MIN_CYCLE;while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad)break;if((SPAN[name]||1)>1||kind==='ui'||kind==='fx'){ei++;if(S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI и инфографика занимают свободные реплики, пока анимация не завершит цикл
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top'),endAt:Math.max(minEnd,S.segs[ei].start+S.segs[ei].dur)};
     for(let k=i;k<=ei;k++)S.segs[k].vis=v});
-  if(CFG.icons!=='0')S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
+  if(CFG.icons!=='0')S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))}});
   S.sfx=[];{const seen=new Set();S.segs.forEach((sg,i)=>{const v=sg.vis;
     if(v&&!seen.has(v)){seen.add(v);const nm=v.name;S.sfx.push({t:S.segs[v.si].start,type:v.kind==='fx'?(nm==='alert'?'impact':nm==='question'?'ding':'pop'):/slide|flip/.test(v.enter||'')?'whoosh':'pop'})}
     if(i>0&&planBg(i)!==planBg(i-1))S.sfx.push({t:sg.start,type:'swipe'})})}
@@ -128,11 +128,25 @@ function compute(){
     r.classList.toggle('stale',!sg.buf&&S.hasTTS)})
 }
 function renderSegs(){
+  const iconOptions=availableIcons().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
   $('segs').innerHTML=S.segs.map((sg,i)=>`<div class="seg" data-i="${i}"><div class="n">${i+1}</div>
-    <div class="mid"><textarea>${sg.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><div class="brands"></div></div>
+    <div class="mid"><textarea>${sg.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><div class="brands"></div>
+      <button class="btn ghost sm scene-editor-toggle" data-a="editor" aria-expanded="false">Открыть редактор сцены</button>
+      <div class="scene-editor" hidden>
+        <label class="field">Иконка сцены<select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select></label>
+        <div class="two">
+          <label class="field">Расположение<select data-a="icon-position"><option value="top">Сверху</option><option value="bottom">Снизу</option></select></label>
+          <label class="field">Размер <b data-role="icon-scale-label">${Math.round((Number(sg.iconScale)||1)*100)}%</b><input data-a="icon-scale" type="range" min="0.5" max="1.8" step="0.05" value="${Number(sg.iconScale)||1}"></label>
+        </div>
+      </div>
+    </div>
     <div class="side"><div class="row"><button data-a="rm" title="Темп −">−</button><span class="rv"></span><button data-a="rp" title="Темп +">+</button></div>
     <div class="row"><button data-a="go" title="Перейти">▶</button><span class="d"></span><button data-a="del" title="Удалить">✕</button></div>
     <div class="row"><button data-a="bl" title="Граница с следующей репликой раньше">‹</button><span>граница</span><button data-a="br" title="Граница с следующей репликой позже">›</button></div></div></div>`).join('');
+  document.querySelectorAll('#segs .seg').forEach((row,i)=>{
+    const sg=S.segs[i],sel=row.querySelector('[data-a="icon"]'),place=row.querySelector('[data-a="icon-position"]');
+    if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'top';
+  });
   compute();updateChips();renderMedia()}
 $('segs').addEventListener('input',e=>{
   if(e.target.tagName!=='TEXTAREA')return;const i=+e.target.closest('.seg').dataset.i;
@@ -145,8 +159,13 @@ $('segs').addEventListener('change',e=>{
   assetLoadPromise=Promise.allSettled([assetLoadPromise,loadPeople(),loadLogos()]);
 });
 $('segs').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;const i=+b.closest('.seg').dataset.i,sg=S.segs[i];
-  if(b.dataset.a==='ri'){sg.icon='';updateChips();compute();return}
+  const b=e.target.closest('button');if(!b)return;const row=b.closest('.seg');if(!row)return;
+  const i=+row.dataset.i,sg=S.segs[i];
+  if(b.dataset.a==='editor'){
+    const panel=row.querySelector('.scene-editor'),open=panel.hidden;
+    panel.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'Скрыть редактор':'Открыть редактор сцены';return;
+  }
+  if(b.dataset.a==='ri'){sg.icon='';const sel=row.querySelector('[data-a="icon"]');if(sel)sel.value='';updateChips();compute();drawVideo(pos);return}
   if(b.dataset.a==='rb'){sg.brands.splice(+b.dataset.bi,1);updateChips();compute();return}
   if(b.dataset.a==='rppl'){sg.people.splice(+b.dataset.pi,1);updateChips();compute();return}
   if(b.dataset.a==='rm')sg.rate=Math.max(.6,+(sg.rate-.05).toFixed(2));
@@ -156,6 +175,17 @@ $('segs').addEventListener('click',e=>{
   if(b.dataset.a==='br'){shiftBoundary(i,1200);return}
   if(b.dataset.a==='del'){S.segs.splice(i,1);renderSegs();return}
   compute()});
+$('segs').addEventListener('change',e=>{
+  const row=e.target.closest('.seg');if(!row)return;const sg=S.segs[+row.dataset.i];
+  if(e.target.dataset.a==='icon'){sg.icon=e.target.value;updateChips();compute();drawVideo(pos)}
+  if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value;compute();drawVideo(pos)}
+});
+$('segs').addEventListener('input',e=>{
+  if(e.target.dataset.a!=='icon-scale')return;const row=e.target.closest('.seg');if(!row)return;
+  const sg=S.segs[+row.dataset.i];sg.iconScale=Number(e.target.value)||1;
+  const label=row.querySelector('[data-role="icon-scale-label"]');if(label)label.textContent=Math.round(sg.iconScale*100)+'%';
+  compute();drawVideo(pos);
+});
 $('addSeg').onclick=()=>{S.segs.push({text:'Новая реплика',rate:1,buf:null});renderSegs()};
 
 /* Воспроизведение */
@@ -1291,7 +1321,7 @@ function drawVisual(g,w,h,v,pos){
     drawScene(g,w,h,v,P,age)
   }else if(v.kind==='icon'){
     const col=HI(),im=iconImg(v.name,col);if(!im){g.restore();return}
-    const cy=v.zone==='bottom'?h*.73:h*.27,sz=Math.min(w*.46,h*.26),[r,gg,b]=hex2rgb(col);
+    const cy=v.zone==='bottom'?h*.73:h*.27,sz=Math.min(w*.46,h*.26)*(v.scale||1),[r,gg,b]=hex2rgb(col);
     g.translate(w/2+P.tx,cy+P.ty+Math.sin(pos*2.2)*6);g.scale(P.s*P.sx,P.s);
     const gr=g.createRadialGradient(0,0,0,0,0,sz*.85);gr.addColorStop(0,`rgba(${r},${gg},${b},.26)`);gr.addColorStop(1,`rgba(${r},${gg},${b},0)`);
     g.fillStyle=gr;g.beginPath();arcSafe(g,0,0,sz*.85,0,Math.PI*2);g.fill();
