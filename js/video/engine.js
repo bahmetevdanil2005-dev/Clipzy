@@ -1140,7 +1140,7 @@ async function searchInternetPhotos(segment,index){
   const translated=await translatePhotoQuery(String(segment.text||'').slice(0,420));
   const terms=photoSearchTerms(translated)||photoSearchTerms(segment.text);
   if(!terms)return [];
-  const response=await fetch('https://video-radar-api.bahmetev2005.workers.dev/photos',{
+  const response=await fetch('API+'/photos'',{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({query:terms,num:8,gl:'us',hl:'en'})
   });
