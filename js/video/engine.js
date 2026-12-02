@@ -165,7 +165,7 @@ $('segs').addEventListener('click',e=>{
     const panel=row.querySelector('.scene-editor'),open=panel.hidden;
     panel.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'Скрыть редактор':'Открыть редактор сцены';return;
   }
-  if(b.dataset.a==='ri'){sg.icon='';const sel=row.querySelector('[data-a="icon"]');if(sel)sel.value='';updateChips();compute();drawVideo(pos);return}
+  if(b.dataset.a==='ri'){sg.icon='';const sel=row.querySelector('[data-a="icon"]');if(sel)sel.value='';updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return}
   if(b.dataset.a==='rb'){sg.brands.splice(+b.dataset.bi,1);updateChips();compute();return}
   if(b.dataset.a==='rppl'){sg.people.splice(+b.dataset.pi,1);updateChips();compute();return}
   if(b.dataset.a==='rm')sg.rate=Math.max(.6,+(sg.rate-.05).toFixed(2));
@@ -177,14 +177,14 @@ $('segs').addEventListener('click',e=>{
   compute()});
 $('segs').addEventListener('change',e=>{
   const row=e.target.closest('.seg');if(!row)return;const sg=S.segs[+row.dataset.i];
-  if(e.target.dataset.a==='icon'){sg.icon=e.target.value;updateChips();compute();drawVideo(pos)}
-  if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value==='auto'?'':e.target.value;compute();drawVideo(pos)}
+  if(e.target.dataset.a==='icon'){sg.icon=e.target.value;updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
+  if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value==='auto'?'':e.target.value;compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 });
 $('segs').addEventListener('input',e=>{
   if(e.target.dataset.a!=='icon-scale')return;const row=e.target.closest('.seg');if(!row)return;
   const sg=S.segs[+row.dataset.i];sg.iconScale=Number(e.target.value)||1;
   const label=row.querySelector('[data-role="icon-scale-label"]');if(label)label.textContent=Math.round(sg.iconScale*100)+'%';
-  compute();drawVideo(pos);
+  compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
 });
 $('addSeg').onclick=()=>{S.segs.push({text:'Новая реплика',rate:1,buf:null});renderSegs()};
 
