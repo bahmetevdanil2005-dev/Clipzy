@@ -58,7 +58,7 @@ function compute(){
     sg.start=t;t+=sg.dur+S.gap});
   let g0=0;S.segs.forEach(sg=>{sg.chunks=chunksOf(sg);sg.g0=g0;g0+=sg.chunks.length});
   S.segs.forEach(sg=>{sg.vis=null});let zi=0;
-  S.place.forEach(pl=>{const si=S.segs.indexOf(pl.sg);if(si<0)return;const ei=Math.min(S.segs.length-1,si+pl.span-1);
+  S.place.forEach(pl=>{const hinted=Number.isInteger(pl.segmentIndex)?pl.segmentIndex:-1;const si=hinted>=0&&hinted<S.segs.length?hinted:S.segs.indexOf(pl.sg);if(si<0)return;const ei=Math.min(S.segs.length-1,si+pl.span-1);
     const v={kind:'media',m:pl.m,mode:pl.mode,enter:pl.enter,si,ei,zone:pl.mode==='full'?null:(zi++%2?'bottom':'top')};
     for(let i=si;i<=ei;i++)if(!S.segs[i].vis)S.segs[i].vis=v});
   if(S.ad){let i=0;while(i<S.segs.length){
@@ -1125,25 +1125,33 @@ function scoreCommonsPhoto(page,terms){
   score+=Math.min(8,Math.log10(Math.max(1,area))*1.15);
   return score;
 }
+async function translatePhotoQuery(text){
+  const source=String(text||'').trim();
+  if(!source)return '';
+  try{
+    const url='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q='+encodeURIComponent(source);
+    const response=await fetch(url);
+    if(!response.ok)throw new Error('translation HTTP '+response.status);
+    const data=await response.json();
+    return Array.isArray(data[0])?data[0].map(part=>part&&part[0]||'').join(' ').trim():source;
+  }catch(error){console.warn('Photo query translation unavailable:',error);return source}
+}
 async function searchCommonsPhoto(segment,index){
-  const terms=photoSearchTerms(segment.text);
-  if(!terms)return null;
-  const words=terms.split(/\s+/).filter(Boolean);
-  const translations={
-    'искусственный интеллект':'artificial intelligence','нейросеть':'artificial intelligence',
-    'медицина':'medicine','врач':'doctor','врачи':'doctors','больница':'hospital',
-    'робот':'robot','роботы':'robots','автомобиль':'car','автомобили':'cars',
-    'компания':'company','телефон':'smartphone','сервер':'server','серверы':'servers',
-    'космос':'space','экономика':'economy','президент':'president','учёный':'scientist',
-    'ученый':'scientist','технология':'technology','технологии':'technology'
-  };
-  const queries=[terms,words.slice(0,5).join(' '),words.slice(0,3).join(' '),
-    ...Object.entries(translations).filter(([ru])=>terms.includes(ru)).map(([,en])=>en)]
-    .filter(Boolean);
-  const uniqueQueries=[...new Set(queries)].slice(0,6),found=new Map();
-  for(const query of uniqueQueries){
+  const original=photoSearchTerms(segment.text);
+  if(!original)return null;
+  const translated=await translatePhotoQuery(String(segment.text||'').slice(0,420));
+  const terms=photoSearchTerms(translated)||original;
+  const words=[...new Set(terms.split(/\s+/).filter(Boolean))];
+  const queries=[...new Set([
+    terms,
+    words.slice(0,7).join(' '),
+    words.slice(0,4).join(' '),
+    words.slice(0,2).join(' ')
+  ].filter(q=>q&&q.length>2))].slice(0,4);
+  const found=new Map();
+  for(const query of queries){
     const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
-      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'20',
+      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'30',
       prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1400'});
     const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
     if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
@@ -1158,10 +1166,10 @@ async function searchCommonsPhoto(segment,index){
       const old=found.get(page.title);
       if(!old||score>old.score)found.set(page.title,{page,info,score});
     });
-    if(found.size>=30)break;
+    if(found.size>=45)break;
   }
-  const candidates=[...found.values()].filter(item=>item.score>=23)
-    .sort((a,b)=>b.score-a.score).slice(0,20);
+  const candidates=[...found.values()].filter(item=>item.score>=17)
+    .sort((a,b)=>b.score-a.score).slice(0,24);
   for(const candidate of candidates){
     const {page,info}=candidate,meta=info.extmetadata||{};
     try{
@@ -1178,32 +1186,33 @@ $('photoSearch').onclick=async()=>{
   const button=$('photoSearch'),note=$('photoSearchNote');
   if(!S.segs.length){note.textContent='Сначала создай сценарий.';return}
   button.disabled=true;button.textContent='Ищу фотографии…';
+  // Одна отдельная фотография для каждой реплики, без прежнего ограничения в 8 кадров.
   const targets=S.segs.map((sg,i)=>({sg,i,terms:photoSearchTerms(sg.text)})).filter(x=>x.terms);
-  const max=Math.min(8,targets.length);
-  const chosen=targets.length<=max?targets:targets.filter((x,i)=>i===0||i===targets.length-1||i%Math.ceil(targets.length/max)===0).slice(0,max);
-  const existing=new Set(S.media.filter(m=>m.external).map(m=>m.segmentIndex));
-  const queue=chosen.filter(x=>!existing.has(x.i));
+  const existing=new Set(S.media.filter(m=>m.external&&Number.isInteger(m.segmentIndex)).map(m=>m.segmentIndex));
+  const queue=targets.filter(x=>!existing.has(x.i));
   let added=0,failed=0,next=0,lastError='';
-  note.textContent='Ищу фотографии в Wikimedia Commons по нескольким вариантам запроса для '+queue.length+' фрагментов…';
+  note.textContent='Подбираю фотографии для '+queue.length+' реплик. Перевожу запросы на английский и проверяю совпадения…';
   const worker=async()=>{
     while(next<queue.length){
       const target=queue[next++];
       try{
         const media=await searchCommonsPhoto(target.sg,target.i);
         if(!media){failed++;continue}
-        S.media.push(media);S.place.push({m:media,sg:target.sg,span:1,mode:'card',enter:'pop'});added++;
-        note.textContent='Найдено фотографий: '+added+' из '+queue.length+'…';
+        S.media.push(media);
+        S.place.push({m:media,sg:target.sg,segmentIndex:target.i,span:1,mode:'card',enter:'pop'});
+        added++;
+        note.textContent='Подобрано фотографий: '+added+' из '+queue.length+'…';
         renderMedia();compute();
       }catch(error){failed++;lastError=error&&error.message||String(error);console.warn('Photo search failed:',error)}
     }
   };
-  await Promise.all([worker(),worker()]);
+  await Promise.all([worker(),worker(),worker()]);
   renderMedia();compute();
   note.textContent=added
-    ?'Добавлено фотографий: '+added+'. Источники и лицензии указаны в списке медиа.'+(failed?' Не удалось подобрать для '+failed+' фрагментов.':'')
+    ?'Добавлено фотографий: '+added+' из '+queue.length+' реплик.'+(failed?' Для '+failed+' реплик точного совпадения не найдено.':' Для каждой реплики найдено фото.')+' Источники и лицензии указаны в списке медиа.'
     :lastError
       ?'Не удалось выполнить поиск: '+lastError+'. Проверь подключение к интернету и попробуй ещё раз.'
-      :'В Wikimedia Commons не нашлось подходящих изображений по тексту этих реплик. Попробуй ещё раз или добавь фото вручную.';
+      :'Подходящих фотографий не найдено. Попробуй уточнить текст реплик.';
   button.disabled=false;button.textContent='Найти реальные фотографии в интернете';
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
 };
