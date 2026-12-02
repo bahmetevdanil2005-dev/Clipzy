@@ -71,7 +71,7 @@ function compute(){
     const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+UI_MIN_CYCLE;while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad)break;if((SPAN[name]||1)>1||kind==='ui'||kind==='fx'){ei++;if(S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI и инфографика занимают свободные реплики, пока анимация не завершит цикл
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top'),endAt:Math.max(minEnd,S.segs[ei].start+S.segs[ei].dur)};
     for(let k=i;k<=ei;k++)S.segs[k].vis=v});
-  if(CFG.icons!=='0')S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))}});
+  S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))}});
   S.sfx=[];{const seen=new Set();S.segs.forEach((sg,i)=>{const v=sg.vis;
     if(v&&!seen.has(v)){seen.add(v);const nm=v.name;S.sfx.push({t:S.segs[v.si].start,type:v.kind==='fx'?(nm==='alert'?'impact':nm==='question'?'ding':'pop'):/slide|flip/.test(v.enter||'')?'whoosh':'pop'})}
     if(i>0&&planBg(i)!==planBg(i-1))S.sfx.push({t:sg.start,type:'swipe'})})}
@@ -1517,6 +1517,10 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   if(!full&&+CFG.dim>0){g.fillStyle='rgba(0,0,0,'+(CFG.dim/100)+')';g.fillRect(0,0,VWd,VHt)}   // затемнение фона для читаемости текста
   S.media.forEach(m=>{if(m.type==='video'&&(!v||v.m!==m)&&!m.el.paused)m.el.pause()});
   if(v&&!v.broken)safe(g,K,()=>drawVisual(g,VWd,VHt,v,pos),'элемент «'+(v.name||v.kind)+'»',v);
+  if(sg&&sg.icon&&ICON_MAP[sg.icon]&&v&&v.kind!=='icon'){
+    const manualIcon={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(si+3)%LOGO_ENTER.length],si,ei:si,zone:sg.iconPosition||'top',scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))};
+    safe(g,K,()=>drawVisual(g,VWd,VHt,manualIcon,pos),'иконка сцены');
+  }
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
     safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone),'субтитры')}
