@@ -11,6 +11,28 @@ const S={segs:[],bg:0,speed:1,gap:.15,title:'',hasTTS:false,logos:{},people:{},p
 const CREATE_LIB_HIDDEN_KEY='clipzy-library-hidden-v1';
 function readHiddenLibraryItems(){try{return new Set(JSON.parse(localStorage.getItem(CREATE_LIB_HIDDEN_KEY)||'[]'))}catch{return new Set()}}
 const hiddenLibraryItems=readHiddenLibraryItems();
+const isLibraryItemHidden=id=>hiddenLibraryItems.has(id);
+const availableIcons=()=>ICON_NAMES.filter(name=>!isLibraryItemHidden('icon:'+name));
+const availableFx=()=>Object.keys(FX).filter(name=>!isLibraryItemHidden('fx:'+name));
+const availableUi=()=>Object.keys(UI).filter(name=>!isLibraryItemHidden('ui:'+name));
+const availableAnims=()=>ANIMS.map((_,i)=>i).filter(i=>!isLibraryItemHidden('anim:'+i));
+window.addEventListener('clipzy-library-item-deleted',event=>{
+  const id=event.detail&&event.detail.id;if(!id)return;
+  hiddenLibraryItems.add(id);
+  if(id.startsWith('bg:'))window.clipzyHideBackground?.(id);
+  if(id.startsWith('anim:'))animSeq.length=0;
+  if(id.startsWith('icon:')||id.startsWith('ui:')||id.startsWith('fx:')){
+    S.segs.forEach(sg=>{
+      if(id==='icon:'+sg.icon)sg.icon='';
+      if(id==='ui:'+sg.ui)sg.ui='';
+      if(id==='fx:'+sg.fx)sg.fx='';
+      if(sg.vis&&((sg.vis.kind==='icon'&&id==='icon:'+sg.vis.name)||
+        (sg.vis.kind==='ui'&&id==='ui:'+sg.vis.name)||
+        (sg.vis.kind==='fx'&&id==='fx:'+sg.vis.name)))sg.vis=null;
+    });
+    compute();
+  }
+});
 const AVAILABLE_BG_INDICES=BACKGROUNDS.map((_,i)=>i).filter(i=>!hiddenLibraryItems.has('bg:'+i));
 function firstAvailableBg(){return AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES[0]:0}
 window.clipzyHideBackground=(id)=>{const i=Number(String(id).slice(3));if(!Number.isInteger(i)||!AVAILABLE_BG_INDICES.includes(i))return;
@@ -206,10 +228,11 @@ const animTotal=(an,n)=>(n-1)*STAG+an.d+(an.glass?.15:0);
 /* Случайный порядок без повторов: сначала проходим все 20, потом снова новая перемешанная колода */
 const animSeq=[];
 function animFor(gi){
-  if(CFG.anim!=='rand'&&ANIMS[+CFG.anim])return +CFG.anim;
-  while(animSeq.length<=gi){const bag=ANIMS.map((_,i)=>i).sort(()=>Math.random()-.5);
-    if(animSeq.length&&bag[0]===animSeq[animSeq.length-1])bag.push(bag.shift());animSeq.push(...bag)}
-  return animSeq[gi]}
+  const allowed=availableAnims();if(!allowed.length)return 0;
+  if(CFG.anim!=='rand'&&allowed.includes(+CFG.anim))return +CFG.anim;
+  while(animSeq.length<=gi){const bag=[...allowed].sort(()=>Math.random()-.5);
+    if(animSeq.length&&bag.length>1&&bag[0]===animSeq[animSeq.length-1])bag.push(bag.shift());animSeq.push(...bag)}
+  return animSeq[gi%animSeq.length]??allowed[0]}
 
 function drawLetter(g,c,x,y,wc,size,P,fill){
   const a=Math.max(0,Math.min(1,P.a));if(a<.004||!P.sx||!P.sy)return;
@@ -1119,6 +1142,9 @@ function drawPeopleVisual(g,w,h,v,P){
   g.restore();
 }
 function drawVisual(g,w,h,v,pos){
+  if((v.kind==='icon'&&isLibraryItemHidden('icon:'+v.name))||
+     (v.kind==='ui'&&isLibraryItemHidden('ui:'+v.name))||
+     (v.kind==='fx'&&isLibraryItemHidden('fx:'+v.name)))return;
   const s0=S.segs[v.si],s1=S.segs[v.ei];if(!s0||!s1)return;
   const timed=Number.isFinite(v.startAt)&&Number.isFinite(v.endAt);
   if(timed&&(pos<v.startAt||pos>v.endAt))return;
@@ -1392,7 +1418,7 @@ function localVisuals(segs){
     if(m=t.match(/[«"“](.{8,120}?)[»"”]/))c.push(['quote',{fx:'quote',fxTitle:m[1],fxItems:['']}]);
     if(/\?\s*$/.test(t.trim()))c.push(['question',{fx:'question',fxTitle:t.trim().slice(0,70)}]);
     return c};
-  const filler=(t,k)=>{for(const [re,name] of LV.icon)if(re.test(t)&&ICON_MAP[name])return{icon:name};
+  const filler=(t,k)=>{for(const [re,name] of LV.icon)if(re.test(t)&&ICON_MAP[name]&&!isLibraryItemHidden('icon:'+name))return{icon:name};
     for(const [re,e] of LV.emoji)if(re.test(t))return{fx:'emoji',fxTitle:e};return {fx:'emoji',fxTitle:['🔥','💡','👀','⚡'][k%4]}};
   const free=i=>i>=0&&i<n&&!segs[i].ad&&!(segs[i].brands&&segs[i].brands.length);
   let last=-9,lastKind='';
@@ -1406,10 +1432,10 @@ function localVisuals(segs){
 function setVisNote(msg){const e=$('vnote');if(e)e.textContent=msg}
 function applyVisuals(items){
   S.segs.forEach(s=>{s.icon='';s.ui='';s.fx='';s.fxTitle='';s.fxItems=[];s.fxValues=[]});
-  items.forEach(it=>{const s=S.segs[it.i];if(!s)return;s.icon=ICON_MAP[it.icon]?it.icon:'';s.ui=UI[it.ui]?it.ui:'';s.fx=FX[it.fx]?it.fx:'';s.fxTitle=String(it.fxTitle||'').slice(0,140);
+  items.forEach(it=>{const s=S.segs[it.i];if(!s)return;s.icon=ICON_MAP[it.icon]&&!isLibraryItemHidden('icon:'+it.icon)?it.icon:'';s.ui=UI[it.ui]&&!isLibraryItemHidden('ui:'+it.ui)?it.ui:'';s.fx=FX[it.fx]&&!isLibraryItemHidden('fx:'+it.fx)?it.fx:'';s.fxTitle=String(it.fxTitle||'').slice(0,140);
     s.fxItems=(Array.isArray(it.fxItems)?it.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5);s.fxValues=(Array.isArray(it.fxValues)?it.fxValues:[]).map(Number).filter(isFinite).slice(0,10)})}
 $('vbtn').onclick=async()=>{const b=$('vbtn');b.disabled=true;b.textContent='Подбираю…';showErr('');$('vnote').textContent='';
-  try{const d=await api('/visuals',{segments:S.segs.map(s=>({text:s.text,ad:!!s.ad,brands:(s.brands||[]).map(x=>x.name)})),icons:CFG.icons==='0'?[]:ICON_NAMES});
+  try{const d=await api('/visuals',{segments:S.segs.map(s=>({text:s.text,ad:!!s.ad,brands:(s.brands||[]).map(x=>x.name)})),icons:CFG.icons==='0'?[]:availableIcons()});
     applyVisuals(d.items||[]);updateChips();compute();$('vnote').textContent='Визуальные элементы подобраны заново.'}
   catch(e){applyVisuals(localVisuals(S.segs));updateChips();compute();setVisNote('Нейросеть недоступна ('+(/429|квот/i.test(e.message)?'лимит ключа Gemini':'ошибка запроса')+'), поэтому визуальные элементы подобраны по тексту.')}
   b.disabled=false;b.textContent='Подобрать нейросетью'};
@@ -1439,7 +1465,7 @@ $('gen').onclick=async()=>{
     const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
-    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]?s.icon:'',ui:UI[s.ui]?s.ui:'',fx:FX[s.fx]?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
+    S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]&&!isLibraryItemHidden('icon:'+s.icon)?s.icon:'',ui:UI[s.ui]&&!isLibraryItemHidden('ui:'+s.ui)?s.ui:'',fx:FX[s.fx]&&!isLibraryItemHidden('fx:'+s.fx)?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
     S.promptGuides.filter(guide=>guide.type==='brand').forEach((guide,index)=>{
       const targetIndex=findPromptGuideSegment(guide,S.segs,index),target=S.segs[targetIndex];
       if(target)target.brands=segmentBrands([...(target.brands||[]),guide.brand],target.text);
