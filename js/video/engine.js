@@ -1196,7 +1196,7 @@ $('madd').onclick=async()=>{
   $('mfile').value='';$('mdesc').value='';renderMedia();placeMedia()};
 
 /* Появление логотипов и медиа в кадре */
-function arcSafe(g,x,y,r,start,end,anticlockwise){if(!Number.isFinite(r)||r<0)return false;arcSafe(g,x,y,r,start,end,!!anticlockwise);return true}
+function arcSafe(g,x,y,r,start,end,anticlockwise){if(!Number.isFinite(r)||r<0)return false;g.arc(x,y,r,start,end,!!anticlockwise);return true}
 function rr(g,x,y,w,h,r){g.beginPath();r=Math.max(0,Number.isFinite(r)?r:0);if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
 const natSize=el=>el.tagName==='VIDEO'?[el.videoWidth,el.videoHeight]:[el.naturalWidth,el.naturalHeight];
 function enterP(style,age,w,h){
