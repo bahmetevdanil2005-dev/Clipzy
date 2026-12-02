@@ -1088,7 +1088,7 @@ async function placeMedia(){
     st.textContent='Медиа расставлены. Если кадр или оформление не подошли, поменяй их в списке ниже.';
   }catch(e){st.textContent='';showErr('Не удалось расставить медиа: '+e.message)}
   renderMedia();compute();if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
-/* Поиск реальных фотографий для реплик — Wikimedia Commons API */
+/* Поиск реальных фотографий для реплик — Serper Images через Cloudflare Worker */
 function photoSearchTerms(text){
   const stop=new Set('это этот эта эти как что чтобы если когда тогда также уже ещё или для при про над под без после перед между потому очень можно будет были быть есть его её они она оно мы вы ты я их мне нас вам ваш свой такой же где кто чем почему который которая которые одного одной'.split(' '));
   return String(text||'').replace(/https?:\/\/\S+/g,' ')
@@ -1637,7 +1637,7 @@ $('aiEditApply').onclick=async()=>{
   ].join('\n\n');
   try{
     const d=await api('/script',{
-      prompt:request,tone:CFG.tone,seconds:+CFG.secs,
+      prompt:request,tone:CFG.tone,seconds:+CFG.secs,ratio:CFG.ratio||'9:16',
       bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),
       ad:S.ad?{name:S.ad.name,idea:S.ad.idea,link:S.ad.link}:null,
       icons:CFG.icons==='0'?[]:availableIcons(),
