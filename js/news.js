@@ -7,8 +7,20 @@
     {key:'business',label:'Бизнес',topic:'BUSINESS'},
     {key:'science',label:'Наука',topic:'SCIENCE'}
   ];
-  const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0,ideaLoading:false,ideaSource:null};
-  const feedUrl=topic=>'https://news.google.com/rss/headlines/section/topic/'+topic+'?hl=ru&gl=US&ceid=US:ru';
+  const state={items:[],filter:'all',query:'',loading:false,lastUpdated:0,failed:0,ideaLoading:false,ideaSource:null,sort:'newest',period:'30',from:'',to:'',visible:40};
+  const feedQueries={
+    world:'world news OR international news',
+    technology:'technology OR artificial intelligence OR cybersecurity OR gadgets',
+    business:'business OR economy OR markets OR companies',
+    science:'science OR research OR space OR medicine'
+  };
+  const dateKey=date=>{const d=new Date(date);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+  const feedUrl=feed=>{
+    const days=state.period==='all'?3650:Number(state.period)||30;
+    const after=new Date(Date.now()-days*86400000);
+    const query=(feedQueries[feed.key]||feedQueries.world)+' after:'+dateKey(after);
+    return 'https://news.google.com/rss/search?q='+encodeURIComponent(query)+'&hl=ru&gl=US&ceid=US:ru';
+  };
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const plain=value=>{
     const node=document.createElement('div');node.innerHTML=String(value||'');
@@ -56,7 +68,7 @@
     const title=cleanTitle(item),description=plain(item.description||item.content||''),link=String(item.link||'');
     if(!title||!/^https?:\/\//i.test(link))return null;
     const date=timeOf(item.pubDate);
-    if(!date||Date.now()-date>48*3600000||date>Date.now()+3600000)return null;
+    if(!date||date>Date.now()+3600000)return null;
     const entry={title,description:description.slice(0,420),link,date,source:sourceFrom(item),category:feed.key,categoryLabel:feed.label};
     entry.score=scoreItem({title,description,pubDate:item.pubDate},feed.key);
     entry.breaking=entry.score>=14&&Date.now()-date<3*3600000;
@@ -65,15 +77,21 @@
   };
   const render=()=>{
     const query=state.query.toLocaleLowerCase('ru');
-    const items=state.items.filter(item=>(state.filter==='all'||item.category===state.filter)&&(!query||(item.title+' '+item.description+' '+item.source).toLocaleLowerCase('ru').includes(query)));
+    const now=new Date(),start=state.from?new Date(state.from+'T00:00:00').getTime():state.period==='all'?0:Date.now()-(Number(state.period)||30)*86400000;
+    const end=state.to?new Date(state.to+'T23:59:59').getTime():Infinity;
+    const items=state.items.filter(item=>(state.filter==='all'||item.category===state.filter)&&item.date>=start&&item.date<=end&&(!query||(item.title+' '+item.description+' '+item.source).toLocaleLowerCase('ru').includes(query)));
+    items.sort((a,b)=>state.sort==='oldest'?a.date-b.date:state.sort==='relevance'?b.score-a.score||b.date-a.date:b.date-a.date);
     const featured=$('news-featured'),list=$('news-list'),empty=$('news-empty');
     $('news-count').textContent=items.length+' новостей';
     const lead=items.find(item=>item.score>=10);
     featured.innerHTML=lead?'<article class="news-feature-card"><div class="news-feature-top"><span class="news-feature-tag">ГЛАВНОЕ</span><small>'+escapeHtml(lead.categoryLabel)+' · '+escapeHtml(timeLabel(lead.date))+'</small></div><h3>'+escapeHtml(lead.title)+'</h3><p>'+escapeHtml(lead.description||'Открой публикацию, чтобы прочитать подробности у первоисточника.')+'</p><a href="'+escapeHtml(lead.link)+'" target="_blank" rel="noopener noreferrer">Читать у источника ↗</a></article>':'';
     const rest=items.filter(item=>item!==lead);
-    list.innerHTML=rest.slice(0,60).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="news-item-actions"><a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a><button type="button" class="news-idea-copy" data-news-idea="'+escapeHtml(item.key)+'">Идея ролика по новости</button></div></div></article>').join('');
+    list.innerHTML=rest.slice(0,state.visible).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="news-item-actions"><a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a><button type="button" class="news-idea-copy" data-news-idea="'+escapeHtml(item.key)+'">Идея ролика по новости</button></div></div></article>').join('');
     empty.hidden=items.length>0;
-    if(!items.length){featured.innerHTML='';list.innerHTML=''}
+    let more=$('news-load-more');
+    if(more)more.hidden=rest.length<=state.visible;
+    if(more)more.textContent='Показать ещё ('+(rest.length-state.visible)+')';
+    if(!items.length){featured.innerHTML='';list.innerHTML=''} 
   };
   const setStatus=(message,online=true)=>{
     $('news-status').textContent=message;
@@ -81,10 +99,10 @@
     if(dot){dot.style.background=online?'#48d597':'#ff858e';dot.style.boxShadow=online?'0 0 12px rgba(72,213,151,.55)':'0 0 12px rgba(255,133,142,.45)'}
   };
   const fetchFeed=async feed=>{
-    const rss=feedUrl(feed.topic);
+    const rss=feedUrl(feed);
     const attempts=[
       async()=>{
-        const response=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(rss)+'&count=35',{cache:'no-store'});
+        const response=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(rss)+'&count=100',{cache:'no-store'});
         if(!response.ok)throw new Error('RSS2JSON HTTP '+response.status);
         const data=await response.json();
         if(data.status!=='ok'||!Array.isArray(data.items))throw new Error(data.message||'RSS2JSON не вернул новости');
@@ -140,11 +158,12 @@
       const old=unique.get(item.key);
       if(!old||item.score>old.score||item.date>old.date)unique.set(item.key,item);
     });
-    state.items=[...unique.values()].sort((a,b)=>b.score-a.score||b.date-a.date);
+    state.items=[...unique.values()].sort((a,b)=>b.date-a.date);
+    state.visible=40;
     state.failed=failed;state.lastUpdated=Date.now();
     const stamp=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     $('news-updated').textContent='· обновлено '+stamp;
-    setStatus(failed===feeds.length?'Источники временно недоступны':failed?'Часть лент обновлена':'Ленты обновлены · автообновление 3 мин',failed!==feeds.length);
+    setStatus(failed===feeds.length?'Источники временно недоступны':failed?'Часть лент обновлена':'Архив за '+(state.period==='all'?'всё время':state.period+' дней')+' · автообновление 3 мин',failed!==feeds.length);
     $('news-list').innerHTML='';
     render();
     if(failed===feeds.length&&!state.items.length)$('news-status').textContent='Не удалось подключиться к новостным лентам';
@@ -219,7 +238,12 @@
     $('news-tabs').querySelectorAll('button').forEach(item=>item.classList.toggle('active',item===button));
     render();
   });
-  $('news-search').addEventListener('input',event=>{state.query=event.target.value.trim();render()});
+  $('news-search').addEventListener('input',event=>{state.query=event.target.value.trim();state.visible=40;render()});
+  $('news-sort').addEventListener('change',event=>{state.sort=event.target.value;render()});
+  $('news-period').addEventListener('change',event=>{state.period=event.target.value;state.from='';state.to='';$('news-from').value='';$('news-to').value='';refresh()});
+  $('news-from').addEventListener('change',event=>{state.from=event.target.value;state.period='custom';render()});
+  $('news-to').addEventListener('change',event=>{state.to=event.target.value;state.period='custom';render()});
+  $('news-load-more').addEventListener('click',()=>{state.visible+=40;render()});
   $('news-idea-generate').addEventListener('click',()=>generateIdea());
   $('news-list').addEventListener('click',event=>{
     const button=event.target.closest('[data-news-idea]');if(!button)return;
@@ -227,6 +251,7 @@
     if(item){generateIdea(item);$('news-idea-result').scrollIntoView({behavior:'smooth',block:'nearest'})}
   });
 
+  $('news-period').value=state.period;
   refresh();
   setInterval(()=>{if(document.visibilityState==='visible'&&$('news').classList.contains('active'))refresh()},180000);
 })();
