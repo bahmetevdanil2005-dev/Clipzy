@@ -1102,23 +1102,42 @@ function commonsMetaValue(meta,key){
 async function searchCommonsPhoto(segment,index){
   const terms=photoSearchTerms(segment.text);
   if(!terms)return null;
-  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
-    gsrnamespace:'6',gsrsearch:'filetype:bitmap '+terms,gsrlimit:'8',
-    prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'1400'});
-  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
-  if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
-  const data=await response.json();
-  const pages=Object.values(data.query&&data.query.pages||{});
-  const candidates=pages.map(page=>{
-    const info=page.imageinfo&&page.imageinfo[0];if(!info||!info.thumburl)return null;
-    const mime=String(info.mime||'');if(!mime.startsWith('image/'))return null;
-    const title=String(page.title||'').replace(/^File:/,'');
-    const meta=info.extmetadata||{};
-    const license=commonsMetaValue(meta,'LicenseShortName');
-    const artist=commonsMetaValue(meta,'Artist');
-    const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
-    return {title,thumb:info.thumburl,sourceUrl,license,artist,width:Number(info.width)||0,height:Number(info.height)||0};
-  }).filter(Boolean).filter(item=>item.width>=500&&item.height>=300);
+  const words=terms.split(/\s+/).filter(Boolean);
+  const queries=[...new Set([
+    terms,
+    words.slice(0,4).join(' '),
+    words.slice(0,2).join(' '),
+    words[0]
+  ].filter(q=>q&&q.length>2))];
+  const found=new Map();
+  for(const query of queries){
+    const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
+      gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'15',
+      prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'1400'});
+    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
+    if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
+    const data=await response.json();
+    if(data.error)throw new Error('Wikimedia Commons: '+(data.error.info||data.error.code));
+    const pages=Object.values(data.query&&data.query.pages||{});
+    pages.forEach(page=>{
+      const info=page.imageinfo&&page.imageinfo[0];if(!info||!info.thumburl)return;
+      if(!String(info.mime||'').startsWith('image/'))return;
+      const title=String(page.title||'').replace(/^File:/,'');
+      const meta=info.extmetadata||{};
+      const width=Number(info.width)||0,height=Number(info.height)||0;
+      if(width<320||height<240)return;
+      const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
+      const score=(width*height)+(/jpg|jpeg/i.test(title)?100000:0);
+      const old=found.get(page.title);
+      if(!old||score>old.score)found.set(page.title,{
+        title,thumb:info.thumburl,sourceUrl,
+        license:commonsMetaValue(meta,'LicenseShortName'),
+        artist:commonsMetaValue(meta,'Artist'),width,height,score
+      });
+    });
+    if(found.size>=12)break;
+  }
+  const candidates=[...found.values()].sort((a,b)=>b.score-a.score).slice(0,18);
   for(const candidate of candidates){
     try{
       const image=await loadCorsImage(candidate.thumb);
@@ -1138,8 +1157,8 @@ $('photoSearch').onclick=async()=>{
   const chosen=targets.length<=max?targets:targets.filter((x,i)=>i===0||i===targets.length-1||i%Math.ceil(targets.length/max)===0).slice(0,max);
   const existing=new Set(S.media.filter(m=>m.external).map(m=>m.segmentIndex));
   const queue=chosen.filter(x=>!existing.has(x.i));
-  let added=0,failed=0,next=0;
-  note.textContent='Подбираю фотографии для '+queue.length+' фрагментов…';
+  let added=0,failed=0,next=0,lastError='';
+  note.textContent='Ищу фотографии в Wikimedia Commons по нескольким вариантам запроса для '+queue.length+' фрагментов…';
   const worker=async()=>{
     while(next<queue.length){
       const target=queue[next++];
@@ -1149,14 +1168,16 @@ $('photoSearch').onclick=async()=>{
         S.media.push(media);S.place.push({m:media,sg:target.sg,span:1,mode:'full',enter:'zoom'});added++;
         note.textContent='Найдено фотографий: '+added+' из '+queue.length+'…';
         renderMedia();compute();
-      }catch(error){failed++;console.warn('Photo search failed:',error)}
+      }catch(error){failed++;lastError=error&&error.message||String(error);console.warn('Photo search failed:',error)}
     }
   };
   await Promise.all([worker(),worker()]);
   renderMedia();compute();
   note.textContent=added
     ?'Добавлено фотографий: '+added+'. Источники и лицензии указаны в списке медиа.'+(failed?' Не удалось подобрать для '+failed+' фрагментов.':'')
-    :'Подходящие фотографии не найдены. Попробуй изменить текст реплик.';
+    :lastError
+      ?'Не удалось выполнить поиск: '+lastError+'. Проверь подключение к интернету и попробуй ещё раз.'
+      :'В Wikimedia Commons не нашлось подходящих изображений по тексту этих реплик. Попробуй ещё раз или добавь фото вручную.';
   button.disabled=false;button.textContent='Найти реальные фотографии в интернете';
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
 };
