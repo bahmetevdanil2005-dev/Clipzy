@@ -1057,9 +1057,15 @@ function renderMedia(){
     const th=m.type==='video'?`<video src="${m.url}" muted playsinline></video>`:`<img src="${m.url}" alt="">`;
     return `<div class="mrow" data-m="${i}"><div class="th">${th}</div><div class="mi"><b></b><small>${m.type==='video'?'видео':m.type==='gif'?'GIF':'фото'}</small>
       <div class="two"><select data-f="seg"><option value="-1">не показывать</option>${S.segs.map((s,k)=>`<option value="${k}"${k===si?' selected':''}>реплика ${k+1}</option>`).join('')}</select>
-      <select data-f="mode"><option value="card"${pl&&pl.mode==='card'?' selected':''}>Карточка</option><option value="full"${pl&&pl.mode==='full'?' selected':''}>На весь кадр</option></select></div></div>
+      <select data-f="mode"><option value="card"${pl&&pl.mode==='card'?' selected':''}>Карточка</option><option value="full"${pl&&pl.mode==='full'?' selected':''}>На весь кадр</option></select></div><small class="media-credit"></small></div>
       <button class="btn sm ghost" data-a="rmm">✕</button></div>`}).join('');
-  [...$('mlist').querySelectorAll('.mrow')].forEach((r,i)=>r.querySelector('b').textContent=S.media[i].desc)}
+  [...$('mlist').querySelectorAll('.mrow')].forEach((r,i)=>{
+    r.querySelector('b').textContent=S.media[i].desc;
+    const m=S.media[i],credit=r.querySelector('.media-credit');
+    if(m.sourceUrl){const a=document.createElement('a');a.href=m.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Источник: Wikimedia Commons';credit.append(a);
+      if(m.license){const lic=document.createElement('span');lic.textContent=' · '+m.license;credit.append(lic)}
+      if(m.artist){const artist=document.createElement('span');artist.textContent=' · '+m.artist;credit.append(artist)}}
+  })}
 $('mlist').addEventListener('change',e=>{
   const t=e.target,r=t.closest('.mrow');if(!r)return;const m=S.media[+r.dataset.m],pl=S.place.find(p=>p.m===m);
   if(t.dataset.f==='seg'){const k=+t.value;S.place=S.place.filter(p=>p.m!==m);if(k>=0)S.place.push({m,sg:S.segs[k],span:1,mode:pl?pl.mode:'card',enter:pl?pl.enter:'pop'})}
@@ -1082,6 +1088,79 @@ async function placeMedia(){
     st.textContent='Медиа расставлены. Если кадр или оформление не подошли, поменяй их в списке ниже.';
   }catch(e){st.textContent='';showErr('Не удалось расставить медиа: '+e.message)}
   renderMedia();compute();if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
+/* Поиск реальных фотографий для реплик — Wikimedia Commons API */
+function photoSearchTerms(text){
+  const stop=new Set('это этот эта эти как что чтобы если когда тогда также уже ещё или для при про над под без после перед между потому очень можно будет были быть есть его её они она оно мы вы ты я их мне нас вам ваш свой такой такой же где кто чем почему который которая которые одного одной'.split(' '));
+  return String(text||'').toLocaleLowerCase('ru').replace(/https?:\/\/\S+/g,' ')
+    .replace(/[^а-яёa-z0-9\s-]/gi,' ').split(/\s+/)
+    .filter(w=>w.length>3&&!stop.has(w)).slice(0,7).join(' ');
+}
+function commonsMetaValue(meta,key){
+  const value=meta&&meta[key]&&meta[key].value||'';
+  return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim().slice(0,220);
+}
+async function searchCommonsPhoto(segment,index){
+  const terms=photoSearchTerms(segment.text);
+  if(!terms)return null;
+  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
+    gsrnamespace:'6',gsrsearch:'filetype:bitmap '+terms,gsrlimit:'8',
+    prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'1400'});
+  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
+  if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
+  const data=await response.json();
+  const pages=Object.values(data.query&&data.query.pages||{});
+  const candidates=pages.map(page=>{
+    const info=page.imageinfo&&page.imageinfo[0];if(!info||!info.thumburl)return null;
+    const mime=String(info.mime||'');if(!mime.startsWith('image/'))return null;
+    const title=String(page.title||'').replace(/^File:/,'');
+    const meta=info.extmetadata||{};
+    const license=commonsMetaValue(meta,'LicenseShortName');
+    const artist=commonsMetaValue(meta,'Artist');
+    const sourceUrl='https://commons.wikimedia.org/wiki/'+encodeURIComponent(String(page.title||'').replace(/ /g,'_'));
+    return {title,thumb:info.thumburl,sourceUrl,license,artist,width:Number(info.width)||0,height:Number(info.height)||0};
+  }).filter(Boolean).filter(item=>item.width>=500&&item.height>=300);
+  for(const candidate of candidates){
+    try{
+      const image=await loadCorsImage(candidate.thumb);
+      return {type:'image',url:candidate.thumb,el:image,desc:candidate.title,dur:0,
+        sourceUrl:candidate.sourceUrl,license:candidate.license,artist:candidate.artist,
+        external:true,segmentIndex:index};
+    }catch(error){console.warn('Commons image skipped:',candidate.title,error)}
+  }
+  return null;
+}
+$('photoSearch').onclick=async()=>{
+  const button=$('photoSearch'),note=$('photoSearchNote');
+  if(!S.segs.length){note.textContent='Сначала создай сценарий.';return}
+  button.disabled=true;button.textContent='Ищу фотографии…';
+  const targets=S.segs.map((sg,i)=>({sg,i,terms:photoSearchTerms(sg.text)})).filter(x=>x.terms);
+  const max=Math.min(8,targets.length);
+  const chosen=targets.length<=max?targets:targets.filter((x,i)=>i===0||i===targets.length-1||i%Math.ceil(targets.length/max)===0).slice(0,max);
+  const existing=new Set(S.media.filter(m=>m.external).map(m=>m.segmentIndex));
+  const queue=chosen.filter(x=>!existing.has(x.i));
+  let added=0,failed=0,next=0;
+  note.textContent='Подбираю фотографии для '+queue.length+' фрагментов…';
+  const worker=async()=>{
+    while(next<queue.length){
+      const target=queue[next++];
+      try{
+        const media=await searchCommonsPhoto(target.sg,target.i);
+        if(!media){failed++;continue}
+        S.media.push(media);S.place.push({m:media,sg:target.sg,span:1,mode:'full',enter:'zoom'});added++;
+        note.textContent='Найдено фотографий: '+added+' из '+queue.length+'…';
+        renderMedia();compute();
+      }catch(error){failed++;console.warn('Photo search failed:',error)}
+    }
+  };
+  await Promise.all([worker(),worker()]);
+  renderMedia();compute();
+  note.textContent=added
+    ?'Добавлено фотографий: '+added+'. Источники и лицензии указаны в списке медиа.'+(failed?' Не удалось подобрать для '+failed+' фрагментов.':'')
+    :'Подходящие фотографии не найдены. Попробуй изменить текст реплик.';
+  button.disabled=false;button.textContent='Найти реальные фотографии в интернете';
+  if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
+};
+
 $('madd').onclick=async()=>{
   showErr('');const f=$('mfile').files[0];if(!f){showErr('Выбери фото или видео.');return}
   const kind=f.type==='image/gif'?'gif':f.type.startsWith('video')?'video':'photo',type=kind==='video'?'video':kind==='gif'?'gif':'image',url=URL.createObjectURL(f);let el;
