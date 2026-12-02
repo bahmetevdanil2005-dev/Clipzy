@@ -270,6 +270,7 @@ function glassPanel(g,bw,bh,size,t){
 
 const ZL={top:[5,4,6],bottom:[0,1,2]};   // если сверху/снизу занято логотипом или медиа, текст уходит в свободную половину
 function drawChunk(g,w,h,ch,gi,age,p,cdur,zone){
+  if(!availableAnims().length)return;
   const an=ANIMS[animFor(gi)];
   const slot=zone?SLOTS[ZL[zone][gi%3]]:CFG.layout==='auto'?SLOTS[ORDER[gi%ORDER.length]]:SLOTS[{top:0,center:3,bottom:6}[CFG.layout]];
   const M=w*.07+(an.glass?w*.04:0),maxW=w-2*M;
@@ -1462,7 +1463,7 @@ $('gen').onclick=async()=>{
   S.promptGuides=parsePromptGuides(prompt);renderPromptGuides(S.promptGuides,false);
   const b=$('gen');b.disabled=true;b.textContent='Пишу сценарий…';
   try{
-    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:ICON_NAMES,visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
+    const d=await api('/script',{prompt:buildPromptForApi(prompt,S.promptGuides),tone:CFG.tone,seconds:+CFG.secs,bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),ad,icons:CFG.icons==='0'?[]:availableIcons(),visuals:CFG.fx!=='0'&&CFG.vis!=='local'});
     Object.keys(S.people).forEach(key=>{if(S.people[key]&&['fail','not_person'].includes(S.people[key].state))delete S.people[key]});
     S.ad=ad?{...ad,img:S.adImg||null}:null;
     S.segs=d.segments.map(s=>({text:String(s.text).trim(),rate:1,buf:null,ad:!!(ad&&s.ad),icon:ICON_MAP[s.icon]&&!isLibraryItemHidden('icon:'+s.icon)?s.icon:'',ui:UI[s.ui]&&!isLibraryItemHidden('ui:'+s.ui)?s.ui:'',fx:FX[s.fx]&&!isLibraryItemHidden('fx:'+s.fx)?s.fx:'',fxTitle:String(s.fxTitle||'').slice(0,140),fxItems:(Array.isArray(s.fxItems)?s.fxItems:[]).map(x=>String(x).slice(0,60)).slice(0,5),fxValues:(Array.isArray(s.fxValues)?s.fxValues:[]).map(Number).filter(isFinite).slice(0,10),brands:segmentBrands(s.brands,s.text),people:segmentPeople(s.people,s.text)}));
@@ -1511,7 +1512,7 @@ $('aiEditApply').onclick=async()=>{
       prompt:request,tone:CFG.tone,seconds:+CFG.secs,
       bgs:AVAILABLE_BG_INDICES.map(i=>BACKGROUNDS[i].name),
       ad:S.ad?{name:S.ad.name,idea:S.ad.idea,link:S.ad.link}:null,
-      icons:CFG.icons==='0'?[]:ICON_NAMES,
+      icons:CFG.icons==='0'?[]:availableIcons(),
       visuals:CFG.fx!=='0'&&CFG.vis!=='local'
     });
     if(!Array.isArray(d.segments)||!d.segments.length)throw new Error('Нейросеть не вернула обновлённые реплики.');
