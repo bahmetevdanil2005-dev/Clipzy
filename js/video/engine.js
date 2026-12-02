@@ -1518,7 +1518,7 @@ async function api(path,body,options={}){
   let r;try{r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:options.signal})}
   catch(e){throw new Error(e&&e.name==='AbortError'?'Воркер не ответил вовремя.': 'Воркер недоступен (сеть или CORS). Проверь, что worker.js задеплоен по этому адресу.')}
   let d;try{d=await r.json()}catch(e){throw new Error('Воркер вернул не JSON (код '+r.status+'). Нужен код из worker.js.')}
-  if(!r.ok||d.error)throw new Error(d.error||('Ошибка '+r.status));return d}
+  if(!r.ok||d.error)throw new Error((d.error||'Ошибка запроса')+' (HTTP '+r.status+')');return d}
 
 /* ── Подбор визуальных элементов по тексту: работает без запросов к Gemini (запасной вариант и режим «без квоты») ── */
 const LV={
