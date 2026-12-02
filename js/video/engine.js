@@ -1113,7 +1113,7 @@ async function searchCommonsPhoto(segment,index){
   for(const query of queries){
     const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',
       gsrnamespace:'6',gsrwhat:'text',gsrsearch:query,gsrlimit:'15',
-      prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'1400'});
+      prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:'1400'});
     const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());
     if(!response.ok)throw new Error('Wikimedia Commons: HTTP '+response.status);
     const data=await response.json();
