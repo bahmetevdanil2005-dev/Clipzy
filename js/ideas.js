@@ -138,6 +138,7 @@
       bgIndex: Number.isInteger(s.bgIndex) ? s.bgIndex : null,
       textAnim: Number.isInteger(s.textAnim) ? s.textAnim : null,
       iconPosition: s.iconPosition || '',
+      iconX: Number(s.iconX)||0, iconY: Number(s.iconY)||0, iconEditorScale: Number(s.iconEditorScale)||1,
       iconScale: Number(s.iconScale) || 1,
       brands: Array.isArray(s.brands)
         ? s.brands.map(b => ({ name: b.name || '', domain: b.domain || '' }))
@@ -153,7 +154,10 @@
       segmentIndex: S.segs.indexOf(p.sg),
       span: Number(p.span) || 1,
       mode: p.mode === 'full' ? 'full' : 'card',
-      enter: p.enter || 'pop'
+      enter: p.enter || 'pop',
+      editorX: Number(p.m && p.m.editorX) || 0,
+      editorY: Number(p.m && p.m.editorY) || 0,
+      editorScale: Number(p.m && p.m.editorScale) || 1
     })).filter(p => p.mediaId && p.segmentIndex >= 0);
 
     const record = {
@@ -398,7 +402,10 @@
       restored.push({
         type: record.kind === 'video' ? 'video' : record.kind === 'gif' ? 'gif' : 'image',
         url, el: mediaElement, desc: record.description || record.name,
-        dur: record.duration || 0, libraryId: record.id
+        dur: record.duration || 0, libraryId: record.id,
+        editorX: Number((project.placements || []).find(p=>p.mediaId===record.id)?.editorX)||0,
+        editorY: Number((project.placements || []).find(p=>p.mediaId===record.id)?.editorY)||0,
+        editorScale: Number((project.placements || []).find(p=>p.mediaId===record.id)?.editorScale)||1
       });
     }
 
@@ -412,6 +419,7 @@
       bgIndex: Number.isInteger(s.bgIndex) ? s.bgIndex : undefined,
       textAnim: Number.isInteger(s.textAnim) ? s.textAnim : undefined,
       iconPosition: s.iconPosition || '',
+      iconX: Number(s.iconX)||0, iconY: Number(s.iconY)||0, iconEditorScale: Number(s.iconEditorScale)||1,
       iconScale: Number(s.iconScale) || 1,
       brands: Array.isArray(s.brands) ? s.brands.slice() : []
     }));
