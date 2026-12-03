@@ -113,3 +113,12 @@ input[type=text]:focus{border-color:var(--pri)}
 .icon-live-preview svg{width:42px;height:42px}
 .scene-auto{margin-top:8px}
 @media(max-width:520px){.scene-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.seg-toolbar{align-items:flex-start;flex-direction:column}}
+
+/* Монтажная шкала и прямое управление визуалом в предпросмотре */
+.clip-timeline{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 14px;scroll-snap-type:x proximity}
+.clip-block{position:relative;display:flex;flex-direction:column;justify-content:center;gap:5px;flex:0 0 142px;min-height:74px;padding:10px 28px 10px 12px;border:1px solid rgba(255,255,255,.13);border-radius:12px;background:rgba(255,255,255,.055);cursor:grab;scroll-snap-align:start}
+.clip-block:active{cursor:grabbing}.clip-block.is-active{border-color:var(--pri);background:rgba(0,240,255,.1);box-shadow:0 0 14px rgba(0,240,255,.1)}
+.clip-block b{font-size:12px}.clip-block small{font-size:10px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clip-block button{position:absolute;right:7px;bottom:8px;width:24px;height:24px;border:0;border-radius:7px;background:rgba(255,255,255,.1);color:var(--txt);cursor:pointer}
+.clip-grip{position:absolute;right:8px;top:7px;color:var(--mut);font-size:13px}
+#vc{cursor:grab;touch-action:none}#vc.is-dragging-visual{cursor:grabbing}
