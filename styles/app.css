@@ -95,3 +95,21 @@ input[type=text]:focus{border-color:var(--pri)}
 .scene-editor input[type=range]{margin:7px 0}
 .scene-editor select{font-size:13px;padding:9px}
 @media(max-width:520px){.seg{flex-wrap:wrap}.seg .mid{flex-basis:calc(100% - 34px)}.seg .side{margin-left:30px;flex-direction:row;flex-wrap:wrap;min-width:0}.scene-editor .two{grid-template-columns:1fr}}
+
+/* Полноценный визуальный редактор реплики */
+.seg-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}
+.seg-toolbar span{font-size:12px;color:var(--mut);font-weight:700}
+#segs[hidden]{display:none}
+.scene-editor h5{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--pri);margin:14px 0 8px}
+.scene-editor h5:first-child{margin-top:0}
+.scene-choice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;max-height:250px;overflow:auto;padding:2px}
+.scene-choice{min-width:0;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.045);color:var(--txt);border-radius:10px;padding:5px;cursor:pointer;text-align:center}
+.scene-choice.is-selected{border:2px solid var(--pri);background:rgba(0,240,255,.1);box-shadow:0 0 14px rgba(0,240,255,.14)}
+.scene-choice canvas{display:block;width:100%;height:88px;object-fit:cover;border-radius:6px;background:#080b13}
+.scene-choice .anim-thumb{height:58px}
+.scene-choice span{display:block;font-size:10px;line-height:1.25;margin-top:5px;overflow-wrap:anywhere}
+.icon-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:8px;align-items:center}
+.icon-live-preview{height:58px;border-radius:10px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:10px;text-align:center;padding:4px}
+.icon-live-preview svg{width:42px;height:42px}
+.scene-auto{margin-top:8px}
+@media(max-width:520px){.scene-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.seg-toolbar{align-items:flex-start;flex-direction:column}}
