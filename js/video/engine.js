@@ -129,11 +129,19 @@ function compute(){
 }
 function renderSegs(){
   const iconOptions=availableIcons().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
+  const bgItems=AVAILABLE_BG_INDICES.map(i=>({i,name:BACKGROUNDS[i].name}));
+  const animItems=availableAnims().map(i=>({i,name:ANIMS[i].n}));
   $('segs').innerHTML=S.segs.map((sg,i)=>`<div class="seg" data-i="${i}"><div class="n">${i+1}</div>
     <div class="mid"><textarea>${sg.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><div class="brands"></div>
       <button class="btn ghost sm scene-editor-toggle" data-a="editor" aria-expanded="false">Открыть редактор сцены</button>
       <div class="scene-editor" hidden>
-        <label class="field">Иконка сцены<select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select></label>
+        <h5>Фон этой реплики</h5>
+        <div class="scene-choice-grid bg-choice-grid">${bgItems.map(x=>'<button type="button" class="scene-choice bg-choice '+(sg.bgIndex===x.i?'is-selected':'')+'" data-a="bg-choice" data-index="'+x.i+'"><canvas class="bg-thumb" width="100" height="160"></canvas><span>'+escapeHtml(x.name)+'</span></button>').join('')}</div>
+        <h5>Анимация текста</h5>
+        <div class="scene-choice-grid anim-choice-grid">${animItems.map(x=>'<button type="button" class="scene-choice anim-choice '+(sg.textAnim===x.i?'is-selected':'')+'" data-a="anim-choice" data-index="'+x.i+'"><canvas class="anim-thumb" width="576" height="360"></canvas><span>'+escapeHtml(x.name)+'</span></button>').join('')}</div>
+        <button type="button" class="btn ghost sm scene-auto" data-a="anim-auto">Автоматическая анимация</button>
+        <h5>Иконка сцены</h5>
+        <div class="icon-picker-row"><select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select><div class="icon-live-preview" data-role="icon-preview"></div></div>
         <div class="two">
           <label class="field">Расположение<select data-a="icon-position"><option value="auto">Автоматически</option><option value="top">Сверху</option><option value="bottom">Снизу</option></select></label>
           <label class="field">Размер <b data-role="icon-scale-label">${Math.round((Number(sg.iconScale)||1)*100)}%</b><input data-a="icon-scale" type="range" min="0.5" max="1.8" step="0.05" value="${Number(sg.iconScale)||1}"></label>
@@ -146,6 +154,16 @@ function renderSegs(){
   document.querySelectorAll('#segs .seg').forEach((row,i)=>{
     const sg=S.segs[i],sel=row.querySelector('[data-a="icon"]'),place=row.querySelector('[data-a="icon-position"]');
     if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'auto';
+    const preview=row.querySelector('[data-role="icon-preview"]');
+    if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';
+    row.querySelectorAll('.bg-thumb').forEach(canvas=>{
+      const idx=Number(canvas.closest('button').dataset.index),bg=BACKGROUNDS[idx],g=canvas.getContext('2d');
+      try{bg.create(canvas.width,canvas.height).draw(g,0,canvas.width,canvas.height)}catch(err){g.fillStyle='#111827';g.fillRect(0,0,canvas.width,canvas.height)}
+    });
+    row.querySelectorAll('.anim-thumb').forEach(canvas=>{
+      const idx=Number(canvas.closest('button').dataset.index);
+      try{drawAnimCard({g:canvas.getContext('2d'),i:idx,word:'ПРИМЕР',t0:0},.72)}catch(err){}
+    });
   });
   compute();updateChips();renderMedia()}
 $('segs').addEventListener('input',e=>{
@@ -161,6 +179,18 @@ $('segs').addEventListener('change',e=>{
 $('segs').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const row=b.closest('.seg');if(!row)return;
   const i=+row.dataset.i,sg=S.segs[i];
+  if(b.dataset.a==='bg-choice'){
+    sg.bgIndex=Number(b.dataset.index);row.querySelectorAll('.bg-choice').forEach(el=>el.classList.toggle('is-selected',el===b));
+    curBg=-1;compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return;
+  }
+  if(b.dataset.a==='anim-choice'){
+    sg.textAnim=Number(b.dataset.index);row.querySelectorAll('.anim-choice').forEach(el=>el.classList.toggle('is-selected',el===b));
+    compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return;
+  }
+  if(b.dataset.a==='anim-auto'){
+    delete sg.textAnim;row.querySelectorAll('.anim-choice').forEach(el=>el.classList.remove('is-selected'));
+    compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return;
+  }
   if(b.dataset.a==='editor'){
     const panel=row.querySelector('.scene-editor'),open=panel.hidden;
     panel.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'Скрыть редактор':'Открыть редактор сцены';return;
@@ -177,7 +207,7 @@ $('segs').addEventListener('click',e=>{
   compute()});
 $('segs').addEventListener('change',e=>{
   const row=e.target.closest('.seg');if(!row)return;const sg=S.segs[+row.dataset.i];
-  if(e.target.dataset.a==='icon'){sg.icon=e.target.value;updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
+  if(e.target.dataset.a==='icon'){sg.icon=e.target.value;const preview=row.querySelector('[data-role="icon-preview"]');if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
   if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value==='auto'?'':e.target.value;compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 });
 $('segs').addEventListener('input',e=>{
@@ -186,6 +216,14 @@ $('segs').addEventListener('input',e=>{
   const label=row.querySelector('[data-role="icon-scale-label"]');if(label)label.textContent=Math.round(sg.iconScale*100)+'%';
   compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
 });
+
+const toggleAllSegs=$('toggleAllSegs');
+if(toggleAllSegs)toggleAllSegs.onclick=()=>{
+  const list=$('segs'),hide=!list.hidden;list.hidden=hide;
+  toggleAllSegs.setAttribute('aria-expanded',String(!hide));
+  toggleAllSegs.textContent=hide?'Показать все реплики':'Скрыть все реплики';
+};
+
 $('addSeg').onclick=()=>{S.segs.push({text:'Новая реплика',rate:1,buf:null});renderSegs()};
 
 /* Воспроизведение */
@@ -299,9 +337,10 @@ function glassPanel(g,bw,bh,size,t){
   g.fillStyle='rgba(255,255,255,.12)';g.fill();g.lineWidth=1.5;g.strokeStyle='rgba(255,255,255,.28)';g.stroke();g.restore()}
 
 const ZL={top:[5,4,6],bottom:[0,1,2]};   // если сверху/снизу занято логотипом или медиа, текст уходит в свободную половину
-function drawChunk(g,w,h,ch,gi,age,p,cdur,zone){
+function drawChunk(g,w,h,ch,gi,age,p,cdur,zone,animOverride){
   if(!availableAnims().length)return;
-  const an=ANIMS[animFor(gi)];
+  const chosen=Number.isInteger(animOverride)&&availableAnims().includes(animOverride)?animOverride:animFor(gi);
+  const an=ANIMS[chosen];
   const slot=zone?SLOTS[ZL[zone][gi%3]]:CFG.layout==='auto'?SLOTS[ORDER[gi%ORDER.length]]:SLOTS[{top:0,center:3,bottom:6}[CFG.layout]];
   const M=w*.07+(an.glass?w*.04:0),maxW=w-2*M;
   g.save();g.textBaseline='middle';g.textAlign='left';g.shadowBlur=0;
@@ -1491,7 +1530,7 @@ $('videoRatio').addEventListener('change',()=>{CFG.ratio=$('videoRatio').value;s
 $('videoSeconds').addEventListener('change',()=>{const n=Math.max(5,Math.min(3600,Math.round(Number($('videoSeconds').value)||45)));CFG.secs=String(n);$('videoSeconds').value=n;save()});
 function curSeg(){let si=-1;S.segs.forEach((s,i)=>{if(pos>=s.start&&pos<s.start+s.dur+S.gap+.001)si=i});return si<0?(S.segs.length&&pos>=total?S.segs.length-1:0):si}
 // Фон меняется только на границе реплик: номер фона зависит от номера реплики
-function planBg(si){const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:[0];let at=list.indexOf(S.bg);if(at<0)at=0;const k=+CFG.bgmode;return list[k?(at+Math.floor(si/k))%list.length:at]}
+function planBg(si){const scene=S.segs[si];if(scene&&Number.isInteger(scene.bgIndex)&&AVAILABLE_BG_INDICES.includes(scene.bgIndex))return scene.bgIndex;const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:[0];let at=list.indexOf(S.bg);if(at<0)at=0;const k=+CFG.bgmode;return list[k?(at+Math.floor(si/k))%list.length:at]}
 const seenErr=new Set();
 function reportErr(e,what){console.error(what,e);const m='Ошибка отрисовки ('+what+'): '+(e&&e.message||e)+'. Продолжаю без этого элемента.';
   if(seenErr.has(m))return;seenErr.add(m);const el=$('err');el.textContent=m;el.style.display='block'}
@@ -1523,7 +1562,7 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   }
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
-    safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone),'субтитры')}
+    safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone,sg.textAnim),'субтитры')}
   if(CFG.punch!=='0'&&sg&&si>0&&planBg(si)!==planBg(si-1)&&age0<.2){g.fillStyle=`rgba(255,255,255,${.38*(1-age0/.2)})`;g.fillRect(-20,-20,VWd+40,VHt+40)}   // вспышка при смене фона
   if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
 
@@ -1532,20 +1571,7 @@ function selectBg(i){if(!AVAILABLE_BG_INDICES.includes(i))i=firstAvailableBg();S
   document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
   document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
-BACKGROUNDS.forEach((b,i)=>{
-  const id='bg:'+i;if(hiddenLibraryItems.has(id))return;
-  const c=document.createElement('div');c.className='chip';c.dataset.bgIndex=String(i);
-  const name=document.createElement('span');name.textContent=b.name;
-  const del=document.createElement('button');del.type='button';del.className='library-chip-delete';del.title='Удалить фон';del.setAttribute('aria-label','Удалить фон');
-  del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
-  del.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!confirm('Удалить этот фон из библиотеки и списка выбора?'))return;
-    hiddenLibraryItems.add(id);localStorage.setItem(CREATE_LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
-    const wasSelected=Number(c.dataset.bgIndex)===S.bg;c.remove();
-    const at=AVAILABLE_BG_INDICES.indexOf(i);if(at>=0)AVAILABLE_BG_INDICES.splice(at,1);
-    if(wasSelected){const next=document.querySelector('#chips .chip');if(next)selectBg(Number(next.dataset.bgIndex))}
-  });
-  c.append(name,del);c.onclick=()=>selectBg(i);$('chips').appendChild(c)
-});
+
 
 /* Gemini через Worker */
 async function api(path,body,options={}){
