@@ -141,6 +141,8 @@ function renderSceneThumbs(row){
 }
 function renderSegs(){
   const iconOptions=availableIcons().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
+  const uiOptions=availableUi().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
+  const fxOptions=availableFx().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
   const bgItems=AVAILABLE_BG_INDICES.map(i=>({i,name:BACKGROUNDS[i].name}));
   const animItems=availableAnims().map(i=>({i,name:ANIMS[i].n}));
   $('segs').innerHTML=S.segs.map((sg,i)=>`<div class="seg" data-i="${i}"><div class="n">${i+1}</div>
@@ -152,6 +154,9 @@ function renderSegs(){
         <h5>Анимация текста</h5>
         <div class="scene-choice-grid anim-choice-grid">${animItems.map(x=>'<button type="button" class="scene-choice anim-choice '+(sg.textAnim===x.i?'is-selected':'')+'" data-a="anim-choice" data-index="'+x.i+'"><canvas class="anim-thumb" width="576" height="360"></canvas><span>'+escapeHtml(x.name)+'</span></button>').join('')}</div>
         <button type="button" class="btn ghost sm scene-auto" data-a="anim-auto">Автоматическая анимация</button>
+        <h5>Дополнительная визуализация</h5>
+        <label class="field">Инфографика / интерфейс<select data-a="scene-ui"><option value="">Автоматически / без интерфейса</option>${uiOptions}</select></label>
+        <label class="field">Эффект / инфографика<select data-a="scene-fx"><option value="">Без эффекта</option>${fxOptions}</select></label>
         <h5>Иконка сцены</h5>
         <div class="icon-picker-row"><select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select><div class="icon-live-preview" data-role="icon-preview"></div></div>
         <div class="two">
@@ -166,6 +171,8 @@ function renderSegs(){
   document.querySelectorAll('#segs .seg').forEach((row,i)=>{
     const sg=S.segs[i],sel=row.querySelector('[data-a="icon"]'),place=row.querySelector('[data-a="icon-position"]');
     if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'auto';
+    const ui=row.querySelector('[data-a="scene-ui"]'),fx=row.querySelector('[data-a="scene-fx"]');
+    if(ui)ui.value=sg.ui||'';if(fx)fx.value=sg.fx||'';
     const preview=row.querySelector('[data-role="icon-preview"]');
     if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';
   });
@@ -213,6 +220,8 @@ $('segs').addEventListener('change',e=>{
   const row=e.target.closest('.seg');if(!row)return;const sg=S.segs[+row.dataset.i];
   if(e.target.dataset.a==='icon'){sg.icon=e.target.value;const preview=row.querySelector('[data-role="icon-preview"]');if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
   if(e.target.dataset.a==='icon-position'){sg.iconPosition=e.target.value==='auto'?'':e.target.value;compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
+  if(e.target.dataset.a==='scene-ui'){sg.ui=e.target.value; if(sg.ui)sg.fx='';const fx=row.querySelector('[data-a="scene-fx"]');if(fx)fx.value=sg.fx||'';compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
+  if(e.target.dataset.a==='scene-fx'){sg.fx=e.target.value; if(sg.fx)sg.ui='';const ui=row.querySelector('[data-a="scene-ui"]');if(ui)ui.value=sg.ui||'';compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 });
 $('segs').addEventListener('input',e=>{
   if(e.target.dataset.a!=='icon-scale')return;const row=e.target.closest('.seg');if(!row)return;
