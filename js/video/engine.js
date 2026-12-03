@@ -1553,7 +1553,7 @@ $('videoRatio').addEventListener('change',()=>{CFG.ratio=$('videoRatio').value;s
 $('videoSeconds').addEventListener('change',()=>{const n=Math.max(5,Math.min(3600,Math.round(Number($('videoSeconds').value)||45)));CFG.secs=String(n);$('videoSeconds').value=n;save()});
 function curSeg(){let si=-1;S.segs.forEach((s,i)=>{if(pos>=s.start&&pos<s.start+s.dur+S.gap+.001)si=i});return si<0?(S.segs.length&&pos>=total?S.segs.length-1:0):si}
 // Фон меняется только на границе реплик: номер фона зависит от номера реплики
-function planBg(si){const scene=S.segs[si];if(scene&&Number.isInteger(scene.bgIndex)&&AVAILABLE_BG_INDICES.includes(scene.bgIndex))return scene.bgIndex;const list=AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDICES:[0];let at=list.indexOf(S.bg);if(at<0)at=0;const k=+CFG.bgmode;return list[k?(at+Math.floor(si/k))%list.length:at]}
+function planBg(si){const scene=S.segs[si];if(scene&&Number.isInteger(scene.bgIndex)&&AVAILABLE_BG_INDICES.includes(scene.bgIndex))return scene.bgIndex;return AVAILABLE_BG_INDICES.includes(S.bg)?S.bg:firstAvailableBg()}
 const seenErr=new Set();
 function reportErr(e,what){console.error(what,e);const m='Ошибка отрисовки ('+what+'): '+(e&&e.message||e)+'. Продолжаю без этого элемента.';
   if(seenErr.has(m))return;seenErr.add(m);const el=$('err');el.textContent=m;el.style.display='block'}
@@ -1586,7 +1586,6 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
     safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone,sg.textAnim),'субтитры')}
-  if(CFG.punch!=='0'&&sg&&si>0&&planBg(si)!==planBg(si-1)&&age0<.2){g.fillStyle=`rgba(255,255,255,${.38*(1-age0/.2)})`;g.fillRect(-20,-20,VWd+40,VHt+40)}   // вспышка при смене фона
   if(g===vg){$('tm').textContent=fmt(pos)+' / '+fmt(total);document.querySelectorAll('#timeline .clip-block').forEach((el,i)=>el.classList.toggle('is-active',i===si))}}
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
