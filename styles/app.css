@@ -122,3 +122,10 @@ input[type=text]:focus{border-color:var(--pri)}
 .clip-block button{position:absolute;right:7px;bottom:8px;width:24px;height:24px;border:0;border-radius:7px;background:rgba(255,255,255,.1);color:var(--txt);cursor:pointer}
 .clip-grip{position:absolute;right:8px;top:7px;color:var(--mut);font-size:13px}
 #vc{cursor:grab;touch-action:none}#vc.is-dragging-visual{cursor:grabbing}
+
+/* Fix prompt/input contrast */
+.prompt-editor{position:relative;isolation:isolate}
+.prompt-editor .prompt-highlight{position:absolute;inset:0;pointer-events:none;z-index:0;white-space:pre-wrap;overflow:hidden}
+.prompt-editor #prompt{position:relative;z-index:1;display:block;width:100%;background:rgba(255,255,255,.05)!important;color:var(--txt)!important;-webkit-text-fill-color:var(--txt)!important;caret-color:var(--pri)!important;opacity:1!important}
+.prompt-editor #prompt::placeholder{color:var(--mut)!important;-webkit-text-fill-color:var(--mut)!important;opacity:1}
+input[type=text],input[type=number],textarea{color:var(--txt)!important;-webkit-text-fill-color:var(--txt)!important;caret-color:var(--pri)}
