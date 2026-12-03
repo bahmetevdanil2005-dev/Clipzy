@@ -135,6 +135,10 @@
       fxTitle: s.fxTitle || '',
       fxItems: Array.isArray(s.fxItems) ? s.fxItems.slice() : [],
       fxValues: Array.isArray(s.fxValues) ? s.fxValues.slice() : [],
+      bgIndex: Number.isInteger(s.bgIndex) ? s.bgIndex : null,
+      textAnim: Number.isInteger(s.textAnim) ? s.textAnim : null,
+      iconPosition: s.iconPosition || '',
+      iconScale: Number(s.iconScale) || 1,
       brands: Array.isArray(s.brands)
         ? s.brands.map(b => ({ name: b.name || '', domain: b.domain || '' }))
         : []
@@ -405,6 +409,10 @@
       fxTitle: s.fxTitle || '',
       fxItems: Array.isArray(s.fxItems) ? s.fxItems.slice() : [],
       fxValues: Array.isArray(s.fxValues) ? s.fxValues.slice() : [],
+      bgIndex: Number.isInteger(s.bgIndex) ? s.bgIndex : undefined,
+      textAnim: Number.isInteger(s.textAnim) ? s.textAnim : undefined,
+      iconPosition: s.iconPosition || '',
+      iconScale: Number(s.iconScale) || 1,
       brands: Array.isArray(s.brands) ? s.brands.slice() : []
     }));
     S.place = (project.placements || []).map(p => {
