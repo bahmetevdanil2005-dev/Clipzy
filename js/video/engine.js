@@ -66,8 +66,8 @@ function compute(){
       for(let k=i;k<=j;k++)S.segs[k].vis=v;i=j+1}else i++}}
   S.segs.forEach((sg,i)=>{if(sg.vis)return;const ok=(sg.brands||[]).map(b=>S.logos[brandKey(b)]).filter(l=>l&&l.state==='ok');
     if(ok.length)sg.vis={kind:'logos',imgs:ok.slice(0,3).map(l=>l.img),mode:'card',enter:LOGO_ENTER[i%LOGO_ENTER.length],si:i,ei:i,zone:(zi++%2?'bottom':'top')}});
-  if(CFG.fx!=='0')S.segs.forEach((sg,i)=>{if(sg.vis||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
-    const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+UI_MIN_CYCLE;while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad)break;if((SPAN[name]||1)>1||kind==='ui'||kind==='fx'){ei++;if(S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI и инфографика занимают свободные реплики, пока анимация не завершит цикл
+  if(CFG.fx!=='0'||S.segs.some(sg=>sg.ui||sg.fx))S.segs.forEach((sg,i)=>{if((sg.vis&&!sg.ui&&!sg.fx)||sg.ad)return;const kind=sg.ui&&UI[sg.ui]?'ui':sg.fx&&FX[sg.fx]?'fx':'';if(!kind)return;
+    const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+UI_MIN_CYCLE;while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad||nx.ui||nx.fx)break;if((SPAN[name]||1)>1||kind==='ui'||kind==='fx'){ei++;if(S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI и инфографика занимают свободные реплики, пока анимация не завершит цикл
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top'),endAt:Math.max(minEnd,S.segs[ei].start+S.segs[ei].dur)};
     for(let k=i;k<=ei;k++)S.segs[k].vis=v});
   S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))}});
