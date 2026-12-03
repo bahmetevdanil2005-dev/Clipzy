@@ -38,7 +38,6 @@ function firstAvailableBg(){return AVAILABLE_BG_INDICES.length?AVAILABLE_BG_INDI
 window.clipzyHideBackground=(id)=>{const i=Number(String(id).slice(3));if(!Number.isInteger(i)||!AVAILABLE_BG_INDICES.includes(i))return;
   hiddenLibraryItems.add(id);localStorage.setItem(CREATE_LIB_HIDDEN_KEY,JSON.stringify([...hiddenLibraryItems]));
   const at=AVAILABLE_BG_INDICES.indexOf(i);if(at>=0)AVAILABLE_BG_INDICES.splice(at,1);
-  document.querySelectorAll('#chips .chip').forEach(chip=>{if(Number(chip.dataset.bgIndex)===i)chip.remove()});
   if(S.bg===i){const next=AVAILABLE_BG_INDICES[0];if(next!==undefined)selectBg(next)}
 }
 
@@ -1581,7 +1580,6 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
 function selectBg(i){if(!AVAILABLE_BG_INDICES.includes(i))i=firstAvailableBg();S.bg=i;curBg=-1;
-  document.querySelectorAll('#chips .chip').forEach((c)=>c.classList.toggle('on',Number(c.dataset.bgIndex)===i));
   document.querySelectorAll('#grid .card').forEach((c)=>c.classList.toggle('sel',Number(c.dataset.bgIndex)===i));
   if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()}
 
