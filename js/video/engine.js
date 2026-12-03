@@ -70,7 +70,7 @@ function compute(){
     const name=kind==='ui'?sg.ui:sg.fx;let ei=i;const minEnd=sg.start+UI_MIN_CYCLE;while(ei+1<S.segs.length){const nx=S.segs[ei+1];if(nx.vis||nx.ad||nx.ui||nx.fx)break;if((SPAN[name]||1)>1||kind==='ui'||kind==='fx'){ei++;if(S.segs[ei].start+S.segs[ei].dur>=minEnd)break}else break}   // UI и инфографика занимают свободные реплики, пока анимация не завершит цикл
     const v={kind,name,title:sg.fxTitle,items:sg.fxItems,vals:sg.fxValues,mode:'card',enter:kind==='ui'?(i%2?'slide-up':'pop'):FX_ENTER[name]||'pop',si:i,ei,zone:(zi++%2?'bottom':'top'),endAt:Math.max(minEnd,S.segs[ei].start+S.segs[ei].dur)};
     for(let k=i;k<=ei;k++)S.segs[k].vis=v});
-  S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))}});
+  S.segs.forEach((sg,i)=>{if(!sg.vis&&sg.icon&&ICON_MAP[sg.icon])sg.vis={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(i+3)%LOGO_ENTER.length],si:i,ei:i,zone:sg.iconPosition||((zi++%2)?'bottom':'top'),scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1)),editorX:Number(sg.iconX)||0,editorY:Number(sg.iconY)||0,editorScale:Number(sg.iconEditorScale)||1}});
   S.sfx=[];{const seen=new Set();S.segs.forEach((sg,i)=>{const v=sg.vis;
     if(v&&!seen.has(v)){seen.add(v);const nm=v.name;S.sfx.push({t:S.segs[v.si].start,type:v.kind==='fx'?(nm==='alert'?'impact':nm==='question'?'ding':'pop'):/slide|flip/.test(v.enter||'')?'whoosh':'pop'})}
     if(i>0&&planBg(i)!==planBg(i-1))S.sfx.push({t:sg.start,type:'swipe'})})}
@@ -138,44 +138,15 @@ function renderSceneThumbs(row){
     try{drawAnimCard({g:canvas.getContext('2d'),i:idx,word:'ПРИМЕР',t0:0},.72)}catch(err){}
   });
 }
-function renderSegs(){
-  const iconOptions=availableIcons().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
-  const uiOptions=availableUi().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
-  const fxOptions=availableFx().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
-  const bgItems=AVAILABLE_BG_INDICES.map(i=>({i,name:BACKGROUNDS[i].name}));
-  const animItems=availableAnims().map(i=>({i,name:ANIMS[i].n}));
-  $('segs').innerHTML=S.segs.map((sg,i)=>`<div class="seg" data-i="${i}"><div class="n">${i+1}</div>
-    <div class="mid"><textarea>${sg.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><div class="brands"></div>
-      <button class="btn ghost sm scene-editor-toggle" data-a="editor" aria-expanded="false">Открыть редактор сцены</button>
-      <div class="scene-editor" hidden>
-        <h5>Фон этой реплики</h5>
-        <div class="scene-choice-grid bg-choice-grid">${bgItems.map(x=>'<button type="button" class="scene-choice bg-choice '+(sg.bgIndex===x.i?'is-selected':'')+'" data-a="bg-choice" data-index="'+x.i+'"><canvas class="bg-thumb" width="100" height="160"></canvas><span>'+escapeHtml(x.name)+'</span></button>').join('')}</div>
-        <h5>Анимация текста</h5>
-        <div class="scene-choice-grid anim-choice-grid">${animItems.map(x=>'<button type="button" class="scene-choice anim-choice '+(sg.textAnim===x.i?'is-selected':'')+'" data-a="anim-choice" data-index="'+x.i+'"><canvas class="anim-thumb" width="576" height="360"></canvas><span>'+escapeHtml(x.name)+'</span></button>').join('')}</div>
-        <button type="button" class="btn ghost sm scene-auto" data-a="anim-auto">Автоматическая анимация</button>
-        <h5>Дополнительная визуализация</h5>
-        <label class="field">Инфографика / интерфейс<select data-a="scene-ui"><option value="">Автоматически / без интерфейса</option>${uiOptions}</select></label>
-        <label class="field">Эффект / инфографика<select data-a="scene-fx"><option value="">Без эффекта</option>${fxOptions}</select></label>
-        <h5>Иконка сцены</h5>
-        <div class="icon-picker-row"><select data-a="icon"><option value="">Без иконки</option>${iconOptions}</select><div class="icon-live-preview" data-role="icon-preview"></div></div>
-        <div class="two">
-          <label class="field">Расположение<select data-a="icon-position"><option value="auto">Автоматически</option><option value="top">Сверху</option><option value="bottom">Снизу</option></select></label>
-          <label class="field">Размер <b data-role="icon-scale-label">${Math.round((Number(sg.iconScale)||1)*100)}%</b><input data-a="icon-scale" type="range" min="0.5" max="1.8" step="0.05" value="${Number(sg.iconScale)||1}"></label>
-        </div>
-      </div>
-    </div>
-    <div class="side"><div class="row"><button data-a="rm" title="Темп −">−</button><span class="rv"></span><button data-a="rp" title="Темп +">+</button></div>
-    <div class="row"><button data-a="go" title="Перейти">▶</button><span class="d"></span><button data-a="del" title="Удалить">✕</button></div>
-    <div class="row"><button data-a="bl" title="Граница с следующей репликой раньше">‹</button><span>граница</span><button data-a="br" title="Граница с следующей репликой позже">›</button></div></div></div>`).join('');
-  document.querySelectorAll('#segs .seg').forEach((row,i)=>{
-    const sg=S.segs[i],sel=row.querySelector('[data-a="icon"]'),place=row.querySelector('[data-a="icon-position"]');
-    if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'auto';
-    const ui=row.querySelector('[data-a="scene-ui"]'),fx=row.querySelector('[data-a="scene-fx"]');
-    if(ui)ui.value=sg.ui||'';if(fx)fx.value=sg.fx||'';
-    const preview=row.querySelector('[data-role="icon-preview"]');
-    if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';
-  });
-  compute();updateChips();renderMedia()}
+function renderTimeline(){
+  const root=$('timeline');if(!root)return;
+  root.innerHTML=S.segs.map((sg,i)=>{
+    const media=S.place.find(p=>p.sg===sg),label=media?(media.m.desc||media.m.name||'Медиа'):'Перетащи сюда медиа';
+    const active=pos>=sg.start&&pos<sg.start+sg.dur;
+    return '<div class="clip-block '+(active?'is-active':'')+'" draggable="true" data-scene="'+i+'"><span class="clip-grip">⠿</span><b>Сцена '+(i+1)+'</b><small>'+escapeHtml(label).slice(0,42)+'</small><button type="button" data-timeline-action="seek" data-scene="'+i+'" aria-label="Перейти к сцене '+(i+1)+'">▶</button></div>';
+  }).join('');
+}
+function renderSegs(){renderTimeline();compute();renderMedia()}
 $('segs').addEventListener('input',e=>{
   if(e.target.tagName!=='TEXTAREA')return;const i=+e.target.closest('.seg').dataset.i;
   S.segs[i].text=e.target.value;S.segs[i].buf=null;compute()});
@@ -236,7 +207,47 @@ if(toggleAllSegs)toggleAllSegs.onclick=()=>{
   toggleAllSegs.textContent=hide?'Показать все реплики':'Скрыть все реплики';
 };
 
-$('addSeg').onclick=()=>{S.segs.push({text:'Новая реплика',rate:1,buf:null});renderSegs()};
+
+
+const timelineRoot=$('timeline');
+if(timelineRoot){
+  let draggedScene=-1;
+  timelineRoot.addEventListener('dragstart',e=>{const block=e.target.closest('.clip-block');if(!block)return;draggedScene=Number(block.dataset.scene);e.dataTransfer.effectAllowed='move'});
+  timelineRoot.addEventListener('dragover',e=>{if(e.target.closest('.clip-block'))e.preventDefault()});
+  timelineRoot.addEventListener('drop',e=>{
+    const target=e.target.closest('.clip-block');if(!target)return;e.preventDefault();
+    const to=Number(target.dataset.scene),payload=e.dataTransfer.getData('application/x-clipzy-media'),mediaIndex=payload===''?-1:Number(payload);
+    if(Number.isInteger(mediaIndex)&&mediaIndex>=0&&S.media[mediaIndex]&&S.segs[to]){
+      const m=S.media[mediaIndex];S.place=S.place.filter(p=>p.m!==m);S.place.push({m,sg:S.segs[to],span:1,mode:'card',enter:'pop'});
+      compute();renderTimeline();renderMedia();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return;
+    }
+    const from=draggedScene;draggedScene=-1;if(!Number.isInteger(from)||from<0||from===to||!S.segs[from]||!S.segs[to])return;
+    const moved=S.segs.splice(from,1)[0];S.segs.splice(to,0,moved);
+    compute();renderSegs();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
+  });
+  timelineRoot.addEventListener('click',e=>{const b=e.target.closest('[data-timeline-action="seek"]');if(!b)return;const sg=S.segs[Number(b.dataset.scene)];if(sg)seekTo(sg.start)});
+}
+$('mlist').addEventListener('dragstart',e=>{const row=e.target.closest('.mrow');if(!row)return;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-clipzy-media',String(row.dataset.m))});
+const previewCanvas=$('vc');
+if(previewCanvas){
+  let drag=null;
+  const activeVisual=()=>{const si=curSeg(),sg=S.segs[si];if(!sg)return null;const person=S.peopleVisuals.find(item=>pos>=item.startAt&&pos<=item.endAt);const active=S.segs.find(item=>item.vis&&(item.vis.kind==='ui'||item.vis.kind==='fx')&&item.vis.si===S.segs.indexOf(item)&&pos>=item.start&&pos<=item.vis.endAt);const v=person||(active&&active.vis)||(sg&&sg.vis);return v&&!v.broken?v:null};
+  const point=e=>{const r=previewCanvas.getBoundingClientRect();return{x:(e.clientX-r.left)*VWd/r.width,y:(e.clientY-r.top)*VHt/r.height}};
+  previewCanvas.style.touchAction='none';
+  previewCanvas.addEventListener('pointerdown',e=>{const v=activeVisual();if(!v||v.mode==='full')return;drag={v,p:point(e)};previewCanvas.setPointerCapture(e.pointerId);previewCanvas.classList.add('is-dragging-visual')});
+  previewCanvas.addEventListener('pointermove',e=>{if(!drag)return;const p=point(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y;drag.p=p;
+    if(drag.v.kind==='media'){drag.v.m.editorX=(Number(drag.v.m.editorX)||0)+dx;drag.v.m.editorY=(Number(drag.v.m.editorY)||0)+dy}
+    else if(drag.v.kind==='icon'){drag.v.editorX=(Number(drag.v.editorX)||0)+dx;drag.v.editorY=(Number(drag.v.editorY)||0)+dy;const sg=S.segs[curSeg()];if(sg){sg.iconX=drag.v.editorX;sg.iconY=drag.v.editorY}}
+    drawVideo(pos);
+  });
+  const stopDrag=()=>{if(!drag)return;drag=null;previewCanvas.classList.remove('is-dragging-visual');if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave()};
+  previewCanvas.addEventListener('pointerup',stopDrag);previewCanvas.addEventListener('pointercancel',stopDrag);
+  previewCanvas.addEventListener('wheel',e=>{const v=activeVisual();if(!v||v.mode==='full')return;e.preventDefault();const delta=e.deltaY<0?1.06:.94;
+    if(v.kind==='media')v.m.editorScale=Math.max(.35,Math.min(2.5,(Number(v.m.editorScale)||1)*delta));
+    else if(v.kind==='icon'){v.editorScale=Math.max(.35,Math.min(2.5,(Number(v.editorScale)||1)*delta));const sg=S.segs[curSeg()];if(sg)sg.iconEditorScale=v.editorScale}
+    drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
+  },{passive:false});
+}
 
 /* Воспроизведение */
 function startAudio(dest,from){
@@ -1136,7 +1147,7 @@ async function loadPeople(){
 function renderMedia(){
   $('mlist').innerHTML=S.media.map((m,i)=>{const pl=S.place.find(p=>p.m===m),si=pl?S.segs.indexOf(pl.sg):-1;
     const th=m.type==='video'?`<video src="${m.url}" muted playsinline></video>`:`<img src="${m.url}" alt="">`;
-    return `<div class="mrow" data-m="${i}"><div class="th">${th}</div><div class="mi"><b></b><small>${m.type==='video'?'видео':m.type==='gif'?'GIF':'фото'}</small>
+    return `<div class="mrow" data-m="${i}" draggable="true"><div class="th">${th}</div><div class="mi"><b></b><small>${m.type==='video'?'видео':m.type==='gif'?'GIF':'фото'}</small>
       <div class="two"><select data-f="seg"><option value="-1">не показывать</option>${S.segs.map((s,k)=>`<option value="${k}"${k===si?' selected':''}>реплика ${k+1}</option>`).join('')}</select>
       <select data-f="mode"><option value="card"${pl&&pl.mode==='card'?' selected':''}>Карточка</option><option value="full"${pl&&pl.mode==='full'?' selected':''}>На весь кадр</option></select></div><small class="media-credit"></small></div>
       <button class="btn sm ghost" data-a="rmm">✕</button></div>`}).join('');
@@ -1364,7 +1375,7 @@ function drawVisual(g,w,h,v,pos){
     if(v.mode==='full'){const sc=Math.max(w/iw,h/ih)*(1+.06*Math.min(1,age/6));
       g.drawImage(el,w/2-iw*sc/2,h/2-ih*sc/2,iw*sc,ih*sc);g.fillStyle='rgba(0,0,0,.38)';g.fillRect(0,0,w,h);g.restore();return}
     const cy=v.zone==='bottom'?h*.73:h*.27,sc=Math.min(w*.84/iw,h*.34/ih),dw=iw*sc,dh=ih*sc,r=Math.min(30,dh*.1);
-    g.translate(w/2+P.tx,cy+P.ty);g.scale(P.s*P.sx,P.s);
+    g.translate(w/2+P.tx+(Number(v.m.editorX)||0),cy+P.ty+(Number(v.m.editorY)||0));g.scale(P.s*P.sx*(Number(v.m.editorScale)||1),P.s*(Number(v.m.editorScale)||1));
     g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=34;g.fillStyle='#000';rr(g,-dw/2,-dh/2,dw,dh,r);g.fill();g.shadowBlur=0;
     g.save();rr(g,-dw/2,-dh/2,dw,dh,r);g.clip();g.drawImage(el,-dw/2,-dh/2,dw,dh);g.restore();
     rr(g,-dw/2,-dh/2,dw,dh,r);g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.35)';g.stroke()
@@ -1372,8 +1383,8 @@ function drawVisual(g,w,h,v,pos){
     drawScene(g,w,h,v,P,age)
   }else if(v.kind==='icon'){
     const col=HI(),im=iconImg(v.name,col);if(!im){g.restore();return}
-    const cy=v.zone==='bottom'?h*.73:h*.27,sz=Math.min(w*.46,h*.26)*(v.scale||1),[r,gg,b]=hex2rgb(col);
-    g.translate(w/2+P.tx,cy+P.ty+Math.sin(pos*2.2)*6);g.scale(P.s*P.sx,P.s);
+    const cy=v.zone==='bottom'?h*.73:h*.27,sz=Math.min(w*.46,h*.26)*(v.scale||1)*(Number(v.editorScale)||1),[r,gg,b]=hex2rgb(col);
+    g.translate(w/2+P.tx+(Number(v.editorX)||0),cy+P.ty+(Number(v.editorY)||0)+Math.sin(pos*2.2)*6);g.scale(P.s*P.sx,P.s);
     const gr=g.createRadialGradient(0,0,0,0,0,sz*.85);gr.addColorStop(0,`rgba(${r},${gg},${b},.26)`);gr.addColorStop(1,`rgba(${r},${gg},${b},0)`);
     g.fillStyle=gr;g.beginPath();arcSafe(g,0,0,sz*.85,0,Math.PI*2);g.fill();
     g.shadowColor=col;g.shadowBlur=26;g.drawImage(im,-sz/2,-sz/2,sz,sz)
@@ -1569,14 +1580,14 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   S.media.forEach(m=>{if(m.type==='video'&&(!v||v.m!==m)&&!m.el.paused)m.el.pause()});
   if(v&&!v.broken)safe(g,K,()=>drawVisual(g,VWd,VHt,v,pos),'элемент «'+(v.name||v.kind)+'»',v);
   if(sg&&sg.icon&&ICON_MAP[sg.icon]&&v&&v.kind!=='icon'){
-    const manualIcon={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(si+3)%LOGO_ENTER.length],si,ei:si,zone:sg.iconPosition||'top',scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1))};
+    const manualIcon={kind:'icon',name:sg.icon,mode:'card',enter:LOGO_ENTER[(si+3)%LOGO_ENTER.length],si,ei:si,zone:sg.iconPosition||'top',scale:Math.max(.5,Math.min(1.8,Number(sg.iconScale)||1)),editorX:Number(sg.iconX)||0,editorY:Number(sg.iconY)||0,editorScale:Number(sg.iconEditorScale)||1};
     safe(g,K,()=>drawVisual(g,VWd,VHt,manualIcon,pos),'иконка сцены');
   }
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
     safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone,sg.textAnim),'субтитры')}
   if(CFG.punch!=='0'&&sg&&si>0&&planBg(si)!==planBg(si-1)&&age0<.2){g.fillStyle=`rgba(255,255,255,${.38*(1-age0/.2)})`;g.fillRect(-20,-20,VWd+40,VHt+40)}   // вспышка при смене фона
-  if(g===vg)$('tm').textContent=fmt(pos)+' / '+fmt(total)}
+  if(g===vg){$('tm').textContent=fmt(pos)+' / '+fmt(total);document.querySelectorAll('#timeline .clip-block').forEach((el,i)=>el.classList.toggle('is-active',i===si))}}
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
 function selectBg(i){if(!AVAILABLE_BG_INDICES.includes(i))i=firstAvailableBg();S.bg=i;curBg=-1;
