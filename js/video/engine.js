@@ -127,6 +127,18 @@ function compute(){
     r.querySelector('.rv').textContent=sg.rate.toFixed(2)+'×';
     r.classList.toggle('stale',!sg.buf&&S.hasTTS)})
 }
+function renderSceneThumbs(row){
+  if(row.dataset.thumbsReady==='1')return;
+  row.dataset.thumbsReady='1';
+  row.querySelectorAll('.bg-thumb').forEach(canvas=>{
+    const idx=Number(canvas.closest('button').dataset.index),bg=BACKGROUNDS[idx],g=canvas.getContext('2d');
+    try{bg.create(canvas.width,canvas.height).draw(g,0,canvas.width,canvas.height)}catch(err){g.fillStyle='#111827';g.fillRect(0,0,canvas.width,canvas.height)}
+  });
+  row.querySelectorAll('.anim-thumb').forEach(canvas=>{
+    const idx=Number(canvas.closest('button').dataset.index);
+    try{drawAnimCard({g:canvas.getContext('2d'),i:idx,word:'ПРИМЕР',t0:0},.72)}catch(err){}
+  });
+}
 function renderSegs(){
   const iconOptions=availableIcons().map(name=>'<option value="'+escapeHtml(name)+'">'+escapeHtml(name)+'</option>').join('');
   const bgItems=AVAILABLE_BG_INDICES.map(i=>({i,name:BACKGROUNDS[i].name}));
@@ -156,14 +168,6 @@ function renderSegs(){
     if(sel)sel.value=sg.icon||'';if(place)place.value=sg.iconPosition||'auto';
     const preview=row.querySelector('[data-role="icon-preview"]');
     if(preview)preview.innerHTML=sg.icon&&ICON_MAP[sg.icon]?svgOf(sg.icon,'#00f0ff',52,1.8):'<span>Иконка не выбрана</span>';
-    row.querySelectorAll('.bg-thumb').forEach(canvas=>{
-      const idx=Number(canvas.closest('button').dataset.index),bg=BACKGROUNDS[idx],g=canvas.getContext('2d');
-      try{bg.create(canvas.width,canvas.height).draw(g,0,canvas.width,canvas.height)}catch(err){g.fillStyle='#111827';g.fillRect(0,0,canvas.width,canvas.height)}
-    });
-    row.querySelectorAll('.anim-thumb').forEach(canvas=>{
-      const idx=Number(canvas.closest('button').dataset.index);
-      try{drawAnimCard({g:canvas.getContext('2d'),i:idx,word:'ПРИМЕР',t0:0},.72)}catch(err){}
-    });
   });
   compute();updateChips();renderMedia()}
 $('segs').addEventListener('input',e=>{
@@ -193,7 +197,7 @@ $('segs').addEventListener('click',e=>{
   }
   if(b.dataset.a==='editor'){
     const panel=row.querySelector('.scene-editor'),open=panel.hidden;
-    panel.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'Скрыть редактор':'Открыть редактор сцены';return;
+    panel.hidden=!open;b.setAttribute('aria-expanded',String(open));b.textContent=open?'Скрыть редактор':'Открыть редактор сцены';if(open)renderSceneThumbs(row);return;
   }
   if(b.dataset.a==='ri'){sg.icon='';const sel=row.querySelector('[data-a="icon"]');if(sel)sel.value='';updateChips();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();return}
   if(b.dataset.a==='rb'){sg.brands.splice(+b.dataset.bi,1);updateChips();compute();return}
