@@ -202,7 +202,9 @@
       const old=unique.get(item.key);
       if(!old||item.score>old.score||item.date>old.date)unique.set(item.key,item);
     });
-    const merged=[...unique.values()].sort((a,b)=>b.date-a.date);\n    await enrichImages(merged);\n    state.items=merged;
+    const merged=[...unique.values()].sort((a,b)=>b.date-a.date);
+    await enrichImages(merged);
+    state.items=merged;
     state.visible=40;
     state.failed=failed;state.lastUpdated=Date.now();
     const stamp=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
