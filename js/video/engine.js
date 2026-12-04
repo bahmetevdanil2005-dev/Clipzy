@@ -1154,7 +1154,7 @@ function renderMedia(){
   [...$('mlist').querySelectorAll('.mrow')].forEach((r,i)=>{
     r.querySelector('b').textContent=S.media[i].desc;
     const m=S.media[i],credit=r.querySelector('.media-credit');
-    if(m.sourceUrl){const a=document.createElement('a');a.href=m.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Источник: Wikimedia Commons';credit.append(a);
+    if(m.sourceUrl){const a=document.createElement('a');a.href=m.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent=m.newsSource?'Источник: новость':'Источник: Wikimedia Commons';credit.append(a);
       if(m.license){const lic=document.createElement('span');lic.textContent=' · '+m.license;credit.append(lic)}
       if(m.artist){const artist=document.createElement('span');artist.textContent=' · '+m.artist;credit.append(artist)}}
   })}
@@ -1294,6 +1294,21 @@ $('madd').onclick=async()=>{
   S.media.push(mediaItem);
   if(window.ClipzyIdeas){try{mediaItem.libraryId=await window.ClipzyIdeas.saveUpload(f,{description:mediaItem.desc,duration:mediaItem.dur})}catch(storageError){console.warn('Не удалось сохранить медиа в библиотеку Clipzy:',storageError);$('mstat').textContent='Файл добавлен в текущий проект, но не сохранён в «Идеи»: '+storageError.message}}
   $('mfile').value='';$('mdesc').value='';renderMedia();placeMedia()};
+
+/* Добавление фотографии из новостной ленты без ручного скачивания. */
+window.clipzyAddNewsImage=async function(imageUrl,description,sourceUrl){
+  const parsed=new URL(String(imageUrl||''));if(parsed.protocol!=='https:')throw new Error('Разрешены только HTTPS-изображения');
+  const response=await fetch(parsed.href,{mode:'cors',credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Источник изображения ответил HTTP '+response.status);
+  const blob=await response.blob();if(!blob.type.startsWith('image/'))throw new Error('Источник не вернул изображение');if(blob.size>20*1024*1024)throw new Error('Изображение больше 20 МБ');
+  const file=new File([blob],'clipzy-news-image.'+((blob.type.split('/')[1]||'jpg').replace('jpeg','jpg')),{type:blob.type});
+  const url=URL.createObjectURL(blob),el=new Image();el.src=url;
+  try{await el.decode()}catch(error){URL.revokeObjectURL(url);throw new Error('Браузер не смог открыть изображение')}
+  const mediaItem={type:'image',url,el,desc:String(description||'Фото из новости'),dur:0,libraryId:null,sourceUrl:String(sourceUrl||''),newsSource:true};
+  S.media.push(mediaItem);
+  if(window.ClipzyIdeas){try{mediaItem.libraryId=await window.ClipzyIdeas.saveUpload(file,{description:mediaItem.desc})}catch(error){console.warn('Новостное фото не сохранено в библиотеку:',error)}}
+  renderMedia();await placeMedia();compute();drawVideo(pos);if(window.ClipzyIdeas)window.ClipzyIdeas.scheduleSave();
+  return true;
+};
 
 /* Появление логотипов и медиа в кадре */
 function arcSafe(g,x,y,r,start,end,anticlockwise){if(!Number.isFinite(r)||r<0)return false;g.arc(x,y,r,start,end,!!anticlockwise);return true}

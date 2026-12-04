@@ -27,6 +27,7 @@
     return (node.textContent||node.innerText||'').replace(/\s+/g,' ').trim();
   };
   const timeOf=value=>{const n=Date.parse(value||'');return Number.isFinite(n)?n:0};
+  const imageFrom=item=>{const candidates=[item&&item.thumbnail,item&&item.enclosure&&item.enclosure.link,item&&item.enclosure&&item.enclosure.url,item&&item.image,item&&item.image_url];for(const value of candidates){const url=typeof value==='string'?value:value&&typeof value.url==='string'?value.url:'';if(/^https:\/\//i.test(url))return url}return ''};
   const timeLabel=value=>{
     const date=new Date(value),diff=Math.max(0,Date.now()-date.getTime());
     if(diff<60000)return 'только что';
@@ -69,7 +70,7 @@
     if(!title||!/^https?:\/\//i.test(link))return null;
     const date=timeOf(item.pubDate);
     if(!date||date>Date.now()+3600000)return null;
-    const entry={title,description:description.slice(0,420),link,date,source:sourceFrom(item),category:feed.key,categoryLabel:feed.label};
+    const entry={title,description:description.slice(0,420),link,date,source:sourceFrom(item),image:imageFrom(item),category:feed.key,categoryLabel:feed.label};
     entry.score=scoreItem({title,description,pubDate:item.pubDate},feed.key);
     entry.breaking=entry.score>=14&&Date.now()-date<3*3600000;
     entry.key=title.toLocaleLowerCase('ru').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -84,9 +85,9 @@
     const featured=$('news-featured'),list=$('news-list'),empty=$('news-empty');
     $('news-count').textContent=items.length+' новостей';
     const lead=items.find(item=>item.score>=10);
-    featured.innerHTML=lead?'<article class="news-feature-card"><div class="news-feature-top"><span class="news-feature-tag">ГЛАВНОЕ</span><small>'+escapeHtml(lead.categoryLabel)+' · '+escapeHtml(timeLabel(lead.date))+'</small></div><h3>'+escapeHtml(lead.title)+'</h3><p>'+escapeHtml(lead.description||'Открой публикацию, чтобы прочитать подробности у первоисточника.')+'</p><a href="'+escapeHtml(lead.link)+'" target="_blank" rel="noopener noreferrer">Читать у источника ↗</a></article>':'';
+    featured.innerHTML=lead?'<article class="news-feature-card"><div class="news-feature-top"><span class="news-feature-tag">ГЛАВНОЕ</span><small>'+escapeHtml(lead.categoryLabel)+' · '+escapeHtml(timeLabel(lead.date))+'</small></div><h3>'+escapeHtml(lead.title)+'</h3>'+(lead.image?'<img class="news-source-image news-source-image-feature" src="'+escapeHtml(lead.image)+'" alt="Иллюстрация к новости" loading="lazy" referrerpolicy="no-referrer"><button type="button" class="news-add-image" data-news-add-image="'+escapeHtml(lead.key)+'">Добавить фото в видео</button>':'')+'<p>'+escapeHtml(lead.description||'Открой публикацию, чтобы прочитать подробности у первоисточника.')+'</p><a href="'+escapeHtml(lead.link)+'" target="_blank" rel="noopener noreferrer">Читать у источника ↗</a></article>':'';
     const rest=items.filter(item=>item!==lead);
-    list.innerHTML=rest.slice(0,state.visible).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="news-item-actions"><a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a><button type="button" class="news-idea-copy" data-news-idea="'+escapeHtml(item.key)+'">Идея ролика по новости</button></div></div></article>').join('');
+    list.innerHTML=rest.slice(0,state.visible).map((item,index)=>'<article class="news-item"><div class="news-item-rank">'+String(index+1).padStart(2,'0')+'</div><div class="news-item-copy"><div class="news-item-meta"><span class="news-category">'+escapeHtml(item.categoryLabel)+'</span><span>·</span><span>'+escapeHtml(item.source)+'</span><span>·</span><time>'+escapeHtml(timeLabel(item.date))+'</time>'+(item.breaking?'<span class="news-breaking">● ВАЖНО</span>':'')+'</div><h4>'+escapeHtml(item.title)+'</h4>'+(item.image?'<img class="news-source-image" src="'+escapeHtml(item.image)+'" alt="Иллюстрация к новости" loading="lazy" referrerpolicy="no-referrer"><button type="button" class="news-add-image" data-news-add-image="'+escapeHtml(item.key)+'">Добавить фото в видео</button>':'')+(item.description?'<p>'+escapeHtml(item.description)+'</p>':'')+'<div class="news-item-actions"><a href="'+escapeHtml(item.link)+'" target="_blank" rel="noopener noreferrer">Открыть публикацию ↗</a><button type="button" class="news-idea-copy" data-news-idea="'+escapeHtml(item.key)+'">Идея ролика по новости</button></div></div></article>').join('');
     empty.hidden=items.length>0;
     let more=$('news-load-more');
     if(more)more.hidden=rest.length<=state.visible;
@@ -135,7 +136,11 @@
     return [...xml.querySelectorAll('item, entry')].map(entry=>{
       const text=selector=>entry.querySelector(selector)?.textContent?.trim()||'';
       const linkNode=entry.querySelector('link[rel="alternate"]')||entry.querySelector('link');
+      const imageNode=[...entry.getElementsByTagNameNS('*','thumbnail'),...entry.getElementsByTagNameNS('*','content')].find(node=>/^https:\/\//i.test(node.getAttribute('url')||''));
+      const enclosure=entry.querySelector('enclosure');
       return {
+        thumbnail:imageNode?imageNode.getAttribute('url'):'',
+        enclosure:enclosure?{url:enclosure.getAttribute('url'),link:enclosure.getAttribute('url')}:null,
         title:text('title'),
         link:linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'',
         pubDate:text('pubDate')||text('published')||text('updated'),
@@ -245,7 +250,9 @@
   $('news-to').addEventListener('change',event=>{state.to=event.target.value;state.period='custom';$('news-period').value='custom';refresh()});
   $('news-load-more').addEventListener('click',()=>{state.visible+=40;render()});
   $('news-idea-generate').addEventListener('click',()=>generateIdea());
-  $('news-list').addEventListener('click',event=>{
+  const addNewsImage=async event=>{const button=event.target.closest('[data-news-add-image]');if(!button)return;const item=state.items.find(entry=>entry.key===button.dataset.newsAddImage);if(!item||!item.image)return;if(typeof window.clipzyAddNewsImage!=='function'){alert('Открой раздел «Создать», чтобы добавить фото в видео.');return}button.disabled=true;button.textContent='Загружаю фото…';try{await window.clipzyAddNewsImage(item.image,item.title+' — '+item.source,item.link);button.textContent='Добавлено в видео ✓'}catch(error){button.disabled=false;button.textContent='Не удалось добавить — повторить';button.title=error.message||'Ошибка загрузки'}};
+  $('news-featured').addEventListener('click',addNewsImage);
+  $('news-list').addEventListener('click',event=>{addNewsImage(event);
     const button=event.target.closest('[data-news-idea]');if(!button)return;
     const item=state.items.find(entry=>entry.key===button.dataset.newsIdea);
     if(item){generateIdea(item);$('news-idea-result').scrollIntoView({behavior:'smooth',block:'nearest'})}
