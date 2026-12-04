@@ -27,7 +27,46 @@
     return (node.textContent||node.innerText||'').replace(/\s+/g,' ').trim();
   };
   const timeOf=value=>{const n=Date.parse(value||'');return Number.isFinite(n)?n:0};
-  const imageFrom=item=>{const candidates=[item&&item.thumbnail,item&&item.enclosure&&item.enclosure.link,item&&item.enclosure&&item.enclosure.url,item&&item.image,item&&item.image_url];for(const value of candidates){const url=typeof value==='string'?value:value&&typeof value.url==='string'?value.url:'';if(/^https:\/\//i.test(url))return url}return ''};
+  const imageFrom=item=>{
+    const candidates=[item&&item.thumbnail,item&&item.enclosure&&item.enclosure.link,item&&item.enclosure&&item.enclosure.url,item&&item.image,item&&item.image_url];
+    for(const value of candidates){const url=typeof value==='string'?value:value&&typeof value.url==='string'?value.url:'';if(/^https?:\/\//i.test(url))return url}
+    const html=String(item&& (item.description||item.content||'')||'');
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    const image=doc.querySelector('img[src],img[data-src],meta[property="og:image"]');
+    const raw=image&&(image.getAttribute('src')||image.getAttribute('data-src')||image.getAttribute('content'))||'';
+    try{const url=new URL(raw,item&&item.link||location.href);return /^https?:$/.test(url.protocol)?url.href:''}catch(error){return ''}
+  };
+  const pageImage=async url=>{
+    const proxies=[
+      'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+      'https://corsproxy.io/?url='+encodeURIComponent(url)
+    ];
+    for(const proxy of proxies){
+      try{
+        const response=await fetch(proxy,{signal:AbortSignal.timeout(9000),cache:'no-store'});
+        if(!response.ok)continue;
+        const html=await response.text();
+        const doc=new DOMParser().parseFromString(html,'text/html');
+        const node=doc.querySelector('meta[property="og:image"],meta[name="twitter:image"],meta[property="twitter:image"],link[rel="image_src"]');
+        const raw=node&&(node.getAttribute('content')||node.getAttribute('href'))||'';
+        if(raw){const image=new URL(raw,url);if(/^https:$/.test(image.protocol))return image.href}
+        const img=doc.querySelector('article img[src],main img[src],img[src]');
+        if(img){const image=new URL(img.getAttribute('src'),url);if(/^https:$/.test(image.protocol))return image.href}
+      }catch(error){}
+    }
+    return '';
+  };
+  const enrichImages=async items=>{
+    const missing=items.filter(item=>!item.image).slice(0,48);
+    let cursor=0;
+    const workers=Array.from({length:4},async()=>{
+      while(cursor<missing.length){
+        const item=missing[cursor++];
+        item.image=await pageImage(item.link);
+      }
+    });
+    await Promise.all(workers);
+  };
   const timeLabel=value=>{
     const date=new Date(value),diff=Math.max(0,Date.now()-date.getTime());
     if(diff<60000)return 'только что';
@@ -163,7 +202,7 @@
       const old=unique.get(item.key);
       if(!old||item.score>old.score||item.date>old.date)unique.set(item.key,item);
     });
-    state.items=[...unique.values()].sort((a,b)=>b.date-a.date);
+    const merged=[...unique.values()].sort((a,b)=>b.date-a.date);\n    await enrichImages(merged);\n    state.items=merged;
     state.visible=40;
     state.failed=failed;state.lastUpdated=Date.now();
     const stamp=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
