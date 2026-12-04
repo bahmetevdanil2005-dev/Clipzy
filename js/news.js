@@ -136,7 +136,11 @@
     return [...xml.querySelectorAll('item, entry')].map(entry=>{
       const text=selector=>entry.querySelector(selector)?.textContent?.trim()||'';
       const linkNode=entry.querySelector('link[rel="alternate"]')||entry.querySelector('link');
+      const imageNode=[...entry.getElementsByTagNameNS('*','thumbnail'),...entry.getElementsByTagNameNS('*','content')].find(node=>/^https:\/\//i.test(node.getAttribute('url')||''));
+      const enclosure=entry.querySelector('enclosure');
       return {
+        thumbnail:imageNode?imageNode.getAttribute('url'):'',
+        enclosure:enclosure?{url:enclosure.getAttribute('url'),link:enclosure.getAttribute('url')}:null,
         title:text('title'),
         link:linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'',
         pubDate:text('pubDate')||text('published')||text('updated'),
