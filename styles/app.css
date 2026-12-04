@@ -129,3 +129,6 @@ input[type=text]:focus{border-color:var(--pri)}
 .prompt-editor #prompt{position:relative;z-index:1;display:block;width:100%;background:rgba(255,255,255,.05)!important;color:var(--txt)!important;-webkit-text-fill-color:var(--txt)!important;caret-color:var(--pri)!important;opacity:1!important}
 .prompt-editor #prompt::placeholder{color:var(--mut)!important;-webkit-text-fill-color:var(--mut)!important;opacity:1}
 input[type=text],input[type=number],textarea{color:var(--txt)!important;-webkit-text-fill-color:var(--txt)!important;caret-color:var(--pri)}
+
+/* News source photos and direct video import */
+.news-source-image{display:block;width:min(100%,520px);max-height:280px;object-fit:cover;border-radius:14px;margin:12px 0 8px;border:1px solid var(--line,rgba(255,255,255,.12))}.news-source-image-feature{max-height:360px}.news-add-image{display:inline-flex;align-items:center;gap:7px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--accent,#668cff);border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}.news-add-image:disabled{opacity:.65;cursor:wait}.news-add-image:hover{background:rgba(102,140,255,.12)}
