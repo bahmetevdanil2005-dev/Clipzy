@@ -277,7 +277,8 @@ function chunksOf(sg){
     if(isPrep(grp[0])){while(i<words.length&&grp.length<3){grp.push(words[i++]);if(!isPrep(grp[grp.length-1]))break}}   // предлог всегда идёт вместе со следующим словом
     else if(max===2&&i<words.length&&!/[.!?,;:—…]$/.test(grp[0])&&!isPrep(words[i])&&grp[0].length+words[i].length<=13)grp.push(words[i++]);
     c.push({words:grp})}
-  let tot=0;c.forEach(x=>{x.wt=x.words.reduce((a,w)=>a+w.length+1,0)+2;tot+=x.wt});
+  const syllables=word=>{const m=word.toLocaleLowerCase('ru').match(/[аеёиоуыэюяaeiouy]+/g);return Math.max(1,m?m.length:Math.ceil(word.length/4))};
+  let tot=0;c.forEach(x=>{x.wt=x.words.reduce((a,w)=>a+syllables(w)*1.7+Math.max(0,w.length-5)*.12,0)+.35;tot+=x.wt});
   let acc=0;c.forEach(x=>{x.t0=acc/tot;acc+=x.wt;x.t1=acc/tot});
   if(chunkCache.size>300)chunkCache.clear();chunkCache.set(key,c);return c}
 /* ── Предлоги и союзы: не стоят в конце кусочка, а начинают новый вместе со следующим словом ── */
@@ -1600,7 +1601,9 @@ function drawVideo(T,g=vg,K=1,steps=1){   // g — холст, K — масшт�
   }
   if(sg&&sg.chunks&&sg.chunks.length&&pos>=sg.start-.001){
     const p=Math.min(.9999,Math.max(0,(pos-sg.start)/sg.dur)),ci=Math.max(0,sg.chunks.findIndex(c=>p<c.t1)),ch=sg.chunks[ci];
-    safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,v&&v.zone,sg.textAnim),'субтитры')}
+    const reservedZone=sg.icon?(sg.iconPosition==='bottom'?'bottom':'top'):v&&v.zone;
+    const subtitleZone=reservedZone?(reservedZone==='top'?'bottom':'top'):null;
+    safe(g,K,()=>drawChunk(g,VWd,VHt,ch,sg.g0+ci,Math.max(0,(p-ch.t0)*sg.dur),p,(ch.t1-ch.t0)*sg.dur,subtitleZone,sg.textAnim),'субтитры')}
   if(g===vg){$('tm').textContent=fmt(pos)+' / '+fmt(total);document.querySelectorAll('#timeline .clip-block').forEach((el,i)=>el.classList.toggle('is-active',i===si))}}
 
 /* Выбор и удаление фонов: единый список скрытых элементов с Библиотекой. */
